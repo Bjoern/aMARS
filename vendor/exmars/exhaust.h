@@ -9,6 +9,9 @@
  * Public Domain.
  */
 
+#include <setjmp.h>
+#include <stdio.h>
+
 
 /* global debug level */
 #ifndef DEBUG
@@ -251,6 +254,10 @@ typedef struct mars_st {
     int errorlevel;
     char errmsg[MAXALLCHAR];
 
+    /* Set while assembling: fatal parser errors jump here instead of exit(). */
+    jmp_buf *parseAbort;
+    FILE *parseFile;        /* source file open during assembly, closed on abort */
+
     /* Some parameters */
     int taskNum;
     ADDR_T separation;
@@ -277,8 +284,13 @@ typedef struct mars_st {
     
     s32_t seed;
     int dbgproceed;
-    /* Opt-in result/P-space equivalence; transient final core/queues may differ. */
+    /* Results/P-space preserved; zero requests full execution. */
     int earlyExit;
+    /* pMARS -P: every round a new (position, starting warrior) pair (match.c). */
+    int permutate;
+    /* match.c: mars->pspaces holds the warriors' P-spaces in input order
+       and the previous match rotated pspacesOrigin. */
+    int pspacesRotated;
 } mars_t;
 
 /* The following holds the order in which opcodes, modifiers, and addr_modes

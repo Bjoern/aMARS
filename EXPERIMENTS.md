@@ -101,3 +101,58 @@ for every pair. All 171,100 round outcomes matched. In one fresh pass, the cache
 gained 0.20% in pooled throughput, though 96 individually took longer.
 The 1.93% full-hill gain and the earlier 1.99% share the same baseline
 version. Neither measures the incremental benefit of the cache alone.
+
+## Runtime core and process limits
+
+Should all duels use a runtime size? A fixed size lets the CPU use an
+immediate displacement to wrap an address. The runtime loop loads the
+core length and process limit from the call frame. Both use the same
+dispatch generator, lookahead and early tie logic.
+
+The [three-pass test](benchmarks/data/sizes.json) used the same 59 warriors,
+1,711 pairs and alternating ten-round blocks as the exMARS comparison.
+Both engines used 8,000 cells and 8,000 processes. One always selected
+the runtime loop. Each pass simulated 171,100 rounds per engine.
+
+| Pass | Fixed size | Runtime size |
+|---|---:|---:|
+| 1 | 53.109 s | 55.847 s |
+| 2 | 54.990 s | 57.948 s |
+| 3 | 54.972 s | 57.962 s |
+| Total | 163.071 s | 171.757 s |
+
+Runtime sizing took 5.33% more simulation time (5.06% lower throughput).
+All outcomes agreed and all pair scores matched the saved C reference.
+This comparison was timed before refreshing the parser and bindings from
+exMARS. The assembly loops were identical to the ones retained. Other
+core sizes and multiwarrior matches were tested for correctness only.
+
+Keep both loops in the same binary. Use the fixed loop automatically
+when the settings match. To repeat the test with the current sources,
+supply the same corpus as in the [benchmark guide](benchmarks/README.md).
+
+~~~powershell
+py -3 benchmarks/run.py C:\path\to\HILL32 --sizes
+~~~
+
+The summary and pair table under benchmarks/sizes label the two engines
+fixed and runtime. In the underlying blocks.csv, the harness stores fixed
+timings in ex_ticks and runtime timings in asm_ticks.
+
+## Solo tracing
+
+Each core cell has a six-byte trace record. Matching the six-byte core
+stride lets an instruction mark a cell by adding a constant pointer
+difference. Four byte lanes record execution, reads, writes and addressing
+increments or decrements. The SSE2 reduction sums the lanes by sector
+after the last turn. Scratch storage grows from one to six bytes per
+cell (48,000 bytes for a standard hill). The normal duel and multiwarrior
+loops do no trace bookkeeping.
+
+The first statically linked comparison reached 1.66 times C throughput
+at 80,000 cycles. A revised harness with multiple cycle budgets measured
+1.48 times at that limit. Duplicating dispatch, specializing core size,
+pruning operand loads and reordering decoders by frequency gave no clear
+improvement over the original runtime-sized implementation. The
+[final DLL measurements](benchmarks/README.md#solo-tracing) use the
+public native entry point and exclude language binding overhead.

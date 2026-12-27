@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from statistics import median, quantiles
 
-here = Path(__file__).resolve().parent / "run"
+import sys
+here = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parent / "run"
+control,candidate = ("fixed","runtime") if here.name=="sizes" else ("exMARS","aMARS")
 inputs = json.loads((here / "inputs.json").read_text())
 names = [Path(p).name for p in inputs["warriors"]]
 assert len(names) == len(set(names)) == 59
@@ -42,8 +44,8 @@ with (here/"blocks.csv").open(newline="") as raw:
 assert len(seen)==3*len(pairs) and set(outcomes)==set(pairs)
 def report(times):
     c, asm = times
-    return dict(exMARS_s=c/freq,aMARS_s=asm/freq,throughput_ratio=c/asm,
-                time_saved_pct=100*(1-asm/c))
+    return {control+"_s":c/freq,candidate+"_s":asm/freq,"throughput_ratio":c/asm,
+            "time_saved_pct":100*(1-asm/c)}
 ratios = [c/a for c,a in pair_times.values()]
 deciles = quantiles(ratios,n=10,method="inclusive")
 passes = [report(t) for t in totals]
@@ -51,13 +53,13 @@ overall = report([sum(t) for t in zip(*totals)])
 summary = dict(cpu=cpu,frequency=freq,warriors=len(names),pairs=len(pairs),passes=passes,
                rounds_per_engine=len(seen)*100,distinct_positions=len(set(positions)),
                pooled=overall,median_pass_ratio=median(r['throughput_ratio'] for r in passes),
-               exMARS_first=report(by_order[0]),aMARS_first=report(by_order[1]),
+               **{control+"_first":report(by_order[0]),candidate+"_first":report(by_order[1])},
                pairs_faster=sum(x>1 for x in ratios),pair_ratio_p10=deciles[0],
                pair_ratio_median=median(ratios),pair_ratio_p90=deciles[-1])
 with (here/"pairs.csv").open("w",newline="") as f:
     w=csv.writer(f)
     w.writerow(["A","B","A wins per pass","B wins per pass","ties per pass",
-                "exMARS seconds total","aMARS seconds total","throughput ratio"])
+                control+" seconds total",candidate+" seconds total","throughput ratio"])
     for a,b in pairs:
         s=outcomes[a,b]
         w.writerow([names[a],names[b],s.count("A"),s.count("B"),s.count("T"),

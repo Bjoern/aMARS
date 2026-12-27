@@ -96,3 +96,33 @@ per pairing, clearing, loading, simulation and scoring.
 This was a separate run on the same Ryzen 9 5900X with GCC 16.1.0.
 The aMARS and fMARS run used GCC 16.2.0. The pMARS time provides context
 for the score reference. We report no paired speedup against pMARS.
+
+## Solo tracing
+
+The [native harness](trace.c) measures complete calls to `sim_solo_trace`
+for the same 59 warriors on the 8,000-cell hill. Each warrior runs alone.
+The assembly function is loaded from the actual Windows x64 DLL. The C
+reference is the bundled exMARS trace implementation built with GCC -O3.
+Both include core clearing, warrior loading, P-space setup, execution and
+aggregation of all 15 metrics. Source parsing, DLL loading and Python
+overhead are outside the timer.
+
+| Cycles per trace | Calls per engine | C seconds | DLL seconds | More traces per second |
+|---:|---:|---:|---:|---:|
+| 500 | 67,968 | 0.634 | 0.413 | 53.5% |
+| 5,000 | 67,968 | 3.697 | 2.462 | 50.2% |
+| 80,000 | 8,496 | 6.961 | 4.215 | 65.2% |
+
+Totals cover six passes on logical CPU 6 of a Ryzen 9 5900X. The harness
+rotates warrior order and alternates the first engine for each warrior
+across passes. Each block contains 192 calls for the shorter budgets or
+24 for 80,000 cycles. Each warrior used its full budget. All 15 metrics
+matched before timing and at the end of each timed block. Results depend
+on the build and workload. See the [experiment log](../EXPERIMENTS.md#solo-tracing)
+and [raw block times](data/trace.csv), indexed from zero in corpus.json order.
+
+~~~powershell
+py -3 benchmarks/run.py C:\path\to\HILL32 --trace
+~~~
+
+This command rebuilds amars.dll and writes block timings to benchmarks/trace-run.

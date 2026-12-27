@@ -105,7 +105,7 @@ void sim_free_bufs(void* m)
             pspace_free(mars->pspacesOrigin[i]);
         }
     }
-    for (i=0; i<mars->nWarriors; ++i) {
+    for (i=0; mars->warriors && i<mars->nWarriors; ++i) {
         free(mars->warriors[i].code);
     }
     free(mars->coreMem);
@@ -118,6 +118,7 @@ void sim_free_bufs(void* m)
     free(mars->startPositions);
     free(mars->warriors);
     free(mars->warTab);
+    free(mars->errkeep);    /* the assembler's error table (pmars.c), if it ran */
     free(mars);
 }
 
@@ -129,7 +130,13 @@ int sim_alloc_bufs(mars_t* mars) {
         snprintf(mars->errmsg, sizeof(mars->errmsg), "%s", fixed_error);
         return 0;
     }
-    if ((mars->warriors = (warrior_t*)malloc(sizeof(warrior_t)*mars->nWarriors))) {
+    /* Queue indices and the shared turn budget use 32-bit arithmetic.
+       Keep zero-initialized library contexts safe to free on partial failure. */
+    if (!mars->nWarriors || !mars->coresize || mars->coresize > 65535 ||
+        !mars->processes || mars->processes > 0xfffffffeu/mars->nWarriors ||
+        (mars->cycles > 0 && (u32_t)mars->cycles > 0xffffffffu/mars->nWarriors))
+        return 0;
+    if ((mars->warriors = calloc(mars->nWarriors, sizeof(warrior_t)))) {
         u32_t n;
         for (n=0; n<mars->nWarriors; ++n) {
             if (!(mars->warriors[n].code = (insn_t*)malloc(sizeof(insn_t)*mars->maxWarriorLength))) {
@@ -141,7 +148,7 @@ int sim_alloc_bufs(mars_t* mars) {
 
     mars->positions = (field_t*)malloc(sizeof(field_t)*mars->nWarriors);
     mars->startPositions = (field_t*)malloc(sizeof(field_t)*mars->nWarriors);
-    mars->deaths = (u32_t*)malloc(sizeof(unsigned int)*mars->nWarriors);
+    mars->deaths = (u32_t*)malloc(sizeof(*mars->deaths)*mars->nWarriors);
     mars->results = (u32_t*)malloc(sizeof(u32_t)*mars->nWarriors*(mars->nWarriors+1));
 
     mars->pspaceSize = mars->coresize/16;
@@ -349,7 +356,8 @@ sim_reset_pspaces(mars_t* mars)
 }
 
 
-
+
+
 /*---------------------------------------------------------------
  * Simulator interface
  */
@@ -600,3 +608,140 @@ static int sim_proper(mars_t* mars, const field_t *positions, u32_t *deaths) {
         : sim_two(mars, positions, deaths);
 }
 #endif
+
+#ifndef AMARS_TRACE
+#undef SIM_TRACE
+#define SIM_FUNCTION sim_trace_loop
+#define SIM_EARLY 0
+#define SIM_TWO 0
+#define SIM_TRACE 1
+#define SIM_QHEAD w->head
+#define SIM_QTAIL w->tail
+#include "sim_loop.inc"
+#undef SIM_FUNCTION
+#undef SIM_EARLY
+#undef SIM_TWO
+#undef SIM_TRACE
+#undef SIM_QHEAD
+#undef SIM_QTAIL
+
+static u32_t
+popcount64(unsigned long long x)
+{
+    u32_t c = 0;
+    while (x) {
+        c += (u32_t)(x & 1ULL);
+        x >>= 1;
+    }
+    return c;
+}
+
+#define TRACE_STRIDE 1
+#else
+#define TRACE_STRIDE 6
+#include <stddef.h>
+_Static_assert(sizeof(sim_trace_t)==60 && offsetof(sim_trace_t, unique_exec)==20 &&
+               offsetof(sim_trace_t, total_writes)==40 && offsetof(sim_trace_t, active_span)==56,
+               "solo.S requires the Windows exMARS trace layout");
+extern void solo(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
+                 insn_t**, unsigned char*, sim_trace_t*, u32_t, size_t, u32_t);
+#endif
+
+int
+sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *out)
+{
+    unsigned char stack_flags[8192 * TRACE_STRIDE];
+    unsigned char *flags;
+    u32_t coresize;
+#ifndef AMARS_TRACE
+    field_t pos[1];
+    u32_t death[1] = {0};
+    unsigned long long w_mask = 0, r_mask = 0, e_mask = 0;
+    u32_t i;
+#endif
+    const char *fixed_error = sim_fixed_settings_error(mars);
+
+    if (fixed_error) {
+        snprintf(mars->errmsg, sizeof(mars->errmsg), "%s", fixed_error);
+        return -1;
+    }
+    if (!mars || !w || !out || mars->nWarriors < 1 || w->len < 1) {
+        if (mars) snprintf(mars->errmsg, sizeof(mars->errmsg), "invalid arguments to sim_solo_trace");
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    if (max_cycles == 0) {
+        out->alive = 1;
+        out->end_procs = 1;
+        out->max_procs = 1;
+        return 0;
+    }
+
+    coresize = mars->coresize;
+    if (coresize <= sizeof(stack_flags)/TRACE_STRIDE) {
+        flags = stack_flags;
+        memset(flags, 0, coresize * TRACE_STRIDE);
+    } else {
+        flags = (unsigned char *)calloc(coresize, TRACE_STRIDE);
+        if (!flags) return -2;
+    }
+
+    sim_clear_core(mars);
+    sim_load_warrior(mars, 0, w->code, w->len);
+    pspace_privatise(mars->pspacesOrigin[0]);
+    pspace_clear(mars->pspacesOrigin[0]);
+    pspace_set(mars->pspacesOrigin[0], 0, (field_t)(coresize - 1));
+
+#ifdef AMARS_TRACE
+    /* Only MOV.I changes opcodes, so validating the loaded code covers
+       all future dispatches. Empty cells contain DAT. */
+    for (u32_t i=0; i<w->len && i<coresize; ++i) {
+        if (mars->coreMem[i].in >= (18u<<9)) {
+            if (flags != stack_flags) free(flags);
+            snprintf(mars->errmsg,sizeof(mars->errmsg),"unsupported trace opcode");
+            return -1;
+        }
+    }
+    w_t *one = mars->warTab;
+    one->head = mars->queueMem;
+    one->tail = one->head+1;
+    one->succ = one->pred = one;
+    one->nprocs = 1;
+    one->id = 0;
+    *one->head = mars->coreMem + w->start % coresize;
+    solo(mars->coreMem+coresize, mars->queueMem+mars->processes+1, one, max_cycles,
+         mars->pspacesOrigin, coresize, mars->processes, mars->queueMem, flags, out,
+         mars->pspaceSize, 6*coresize, w->len < coresize ? w->len : coresize);
+#else
+    pos[0] = (field_t)(w->start % coresize);
+    sim_trace_loop(mars, pos, death, max_cycles, flags, out);
+
+    for (i = 0; i < coresize; ++i) {
+        unsigned char f = flags[i];
+        unsigned long long bit;
+        if (!f) continue;
+        bit = 1ULL << (((unsigned long long)i * 64ULL) / coresize);
+        if (f & 1u) {
+            ++out->unique_exec;
+            e_mask |= bit;
+        }
+        if (f & 2u) {
+            ++out->unique_reads;
+            r_mask |= bit;
+        }
+        if (f & 4u) {
+            ++out->unique_writes;
+            if (i >= w->len) ++out->external_writes;
+            w_mask |= bit;
+        }
+        if (f & 8u) ++out->unique_incdec;
+    }
+    out->write_span = popcount64(w_mask);
+    out->read_span = popcount64(r_mask);
+    out->exec_span = popcount64(e_mask);
+    out->active_span = popcount64(w_mask | r_mask | e_mask);
+#endif
+
+    if (flags != stack_flags) free(flags);
+    return 0;
+}

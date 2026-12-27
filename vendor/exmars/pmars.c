@@ -19,9 +19,11 @@
 
 #ifndef PROGRAM_NAME
 #define PROGRAM_NAME "exMARS"
+#define PROGRAM_VERSION "exMARS " EXMARS_VERSION
+#else
+#define PROGRAM_VERSION PROGRAM_NAME " (exMARS " EXMARS_VERSION ")"
 #endif
-#define VERSION 1
-#define REVISION 0
+#define EXMARS_VERSION "0.01-ai.3"
 
 #include <stdio.h>
 #include <ctype.h>
@@ -50,6 +52,7 @@
 #include "sim.h"
 #include "insn_help.h"
 #include "insn.h"
+#include "match.h"
 
 #define concat(a,b) (strlen(a)+strlen(b)<MAXALLCHAR?pstrcat((a),(b)):NULL)
 #ifndef min
@@ -219,22 +222,12 @@ void disposesrc(src_st* r);
 
 int globalswitch_warrior(mars_t* mars, warrior_struct* w, char* str, uShrt idx, uShrt loc, uShrt lspnt);
 void encode_warrior(mars_t* mars, warrior_struct* w, uShrt sspnt);
-s32_t rng(s32_t seed);
 void panic(const char *msg);
 int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w);
-void clear_results(mars_t* mars);
-void save_pspaces(mars_t* mars);
-void amalgamate_pspaces(mars_t* mars);
-void accumulate_results(mars_t* mars);
 void check_sanity(mars_t* mars);
 void readargs(int argc, char** argv, mars_t* mars);
 void usage(void);
-void load_warriors(mars_t* mars);
-void set_starting_order(unsigned int round, mars_t* mars);
 void output_results(mars_t* mars);
-s32_t compute_positions(s32_t seed, mars_t* mars);
-void npos(s32_t *seed, mars_t* mars);
-int posit(s32_t *seed, mars_t* mars);
 mars_t* init(int argc, char** argv);
 void pmars2exhaust(mars_t* mars, warrior_struct** warriors, int wCount);
 
@@ -303,7 +296,7 @@ char   *incompleteOpErr = "Incomplete operand at instruction '%s'";
 char   *redefinitionErr = "Ignored, redefinition of label '%s'";
 char   *undefinedLabelErr = "Undefined label '%s'";
 char   *assertionFailErr = "Assertion in this line fails";
-char   *tooManyMsgErr = "\nToo many errors or warnings.\nProgram aborted.\n";
+char   *tooManyMsgErr = "\nToo many errors or warnings.\nAssembly aborted.\n";
 char   *fileOpenErr = "Unable to open file '%s'";
 char   *fileReadErr = "Unable to read file '%s'";
 char   *notEnoughMemErr = "MALLOC() fails\nProgram aborted\n";
@@ -368,8 +361,29 @@ char   *permutateMultiWarrior = "\nPermutation cannot be used in multiwarrior ba
 
 /* ********************** macros + type definitions ********************** */
 
+/*
+ * Fatal assembler errors (internal logic error, out of memory, too many errors)
+ * used to call exit(), which killed any program embedding the assembler. Now
+ * they jump back to assemble_warrior()/assemble_warrior_from_string(), which
+ * free the parser's memory and return the code. Without a jump point (code
+ * calling the parser directly) they still exit as before.
+ */
+#define PARSE_ABORT_LOGIC  SERIOUS
+#define PARSE_ABORT_MEMORY MEMERR
+#define PARSE_ABORT_ERRORS PARSEERR
+
+static void parse_abort(mars_t *mars, int code)
+{
+    if (mars->parseAbort) {
+        mars->errorcode = code;
+        longjmp(*mars->parseAbort, 1);
+    }
+    exit(code == PARSE_ABORT_MEMORY ? MEMERR : PARSEERR);    /* the old exit codes */
+}
+
 #define LOGICERROR do { fprintf(STDOUT, logicErr, __FILE__, __LINE__);  \
-        exit(PARSEERR); } while(0)
+        snprintf(mars->errmsg, sizeof mars->errmsg, "internal assembler error (%s line %d)", __FILE__, __LINE__); \
+        parse_abort(mars, PARSE_ABORT_LOGIC); } while(0)
 
 #define MEMORYERROR errprn(mars, MLCERR, (line_st *) NULL, "")
 
@@ -1125,7 +1139,7 @@ nocmnt(str)
 static void
 textout(char* str)
 {
-    fprintf(stderr, str);
+    fputs(str, stderr);   /* str holds warrior text: never a format */
 }
 
 /* ******************************************************************* */
@@ -1259,7 +1273,8 @@ errprn(mars_t* mars, errType code, line_st* aline, const char* arg)
     case MLCERR:
         cleanmem(mars);                        /* refresh memory for fprintf and system */
         fprintf(stderr, notEnoughMemErr);
-        exit(MEMERR);
+        strcpy(mars->errmsg, "out of memory while assembling");
+        parse_abort(mars, PARSE_ABORT_MEMORY);
         break;
     }
 
@@ -1303,7 +1318,8 @@ errprn(mars_t* mars, errType code, line_st* aline, const char* arg)
     if (mars->ierr >= ERRMAX) {
         sprintf(mars->outs, tooManyMsgErr);
         textout(mars->outs);
-        exit(PARSEERR);
+        snprintf(mars->errmsg, sizeof mars->errmsg, "too many errors or warnings (%d); the last one: %.180s", ERRMAX, abuf);
+        parse_abort(mars, PARSE_ABORT_ERRORS);
     }
     strcpy(mars->errmsg, abuf);
 }
@@ -1350,7 +1366,10 @@ automaton(mars_t* mars, char* expr, stateCol state, mem_struct* cell)
         case ADDRTOKEN:
             cell->A_mode = (FIELD_T) ch_in_set(*(mars->token), addr_sym);
             if (cell->A_mode > 4) {
-                cell->A_mode = SYM_TO_INDIR_A(cell->A_mode);
+                if (mars->SWITCH_8)
+                    errprn(mars, M88ERR, mars->aline, "[*{}]");
+                else
+                    cell->A_mode = SYM_TO_INDIR_A(cell->A_mode);
             }
             automaton(mars, (char *) expr + idx, S_EXP_FS, cell);
             break;
@@ -1415,7 +1434,10 @@ automaton(mars_t* mars, char* expr, stateCol state, mem_struct* cell)
         case ADDRTOKEN:
             cell->A_mode = (FIELD_T) ch_in_set(*(mars->token), addr_sym);
             if (cell->A_mode > 4) {
-                cell->A_mode = SYM_TO_INDIR_A(cell->A_mode);
+                if (mars->SWITCH_8)
+                    errprn(mars, M88ERR, mars->aline, "[*{}]");
+                else
+                    cell->A_mode = SYM_TO_INDIR_A(cell->A_mode);
             }
             automaton(mars, (char *) expr + idx, S_EXP_FS, cell);
             break;
@@ -1526,7 +1548,10 @@ automaton(mars_t* mars, char* expr, stateCol state, mem_struct* cell)
         case ADDRTOKEN:
             cell->B_mode = (FIELD_T) ch_in_set(*(mars->token), addr_sym);
             if (cell->B_mode > 4) {
-                cell->B_mode = SYM_TO_INDIR_A(cell->B_mode);
+                if (mars->SWITCH_8)
+                    errprn(mars, M88ERR, mars->aline, "[*{}]");
+                else
+                    cell->B_mode = SYM_TO_INDIR_A(cell->B_mode);
             }
             automaton(mars, (char *) expr + idx, S_EXPR, cell);
             break;
@@ -1635,6 +1660,60 @@ automaton(mars_t* mars, char* expr, stateCol state, mem_struct* cell)
 
 /* ******************************************************************* */
 
+/* ICWS'88 rules (pMARS -8, asm.c): only the '88 opcodes, the #, $, @ and <
+ * modes, no modifiers, and the '88 operand formats. Called once the operands
+ * are parsed, before the default modifier is chosen. */
+static void
+check_icws88(mars_t* mars, mem_struct* cell)
+{
+    switch (mars->opcode) {
+    case DAT:
+        if (((cell->A_mode != (FIELD_T) IMMEDIATE) &&
+             (cell->A_mode != (FIELD_T) PREDECR)) ||
+            ((cell->B_mode != (FIELD_T) IMMEDIATE) &&
+             (cell->B_mode != (FIELD_T) PREDECR)))
+            errprn(mars, F88ERR, mars->aline, "DAT [#<] [#<]");
+        break;
+    case MOV:
+    case ADD:
+    case SUB:
+    case CMP:
+        if (cell->B_mode == (FIELD_T) IMMEDIATE) {
+            snprintf(mars->token, MAXALLCHAR, "%s [#$@<] [$@<]", opname[mars->opcode]);
+            errprn(mars, F88ERR, mars->aline, mars->token);
+        }
+        break;
+    case JMP:
+    case JMZ:
+    case JMN:
+    case DJN:
+    case SPL:
+        if (cell->A_mode == (FIELD_T) IMMEDIATE) {
+            snprintf(mars->token, MAXALLCHAR, "%s [$@<] [#$@<]", opname[mars->opcode]);
+            errprn(mars, F88ERR, mars->aline, mars->token);
+        }
+        break;
+    case MUL:
+    case DIV:
+    case MOD:
+    case SEQ:
+    case SNE:
+    case NOP:
+    case LDP:
+    case STP:
+        errprn(mars, M88ERR, mars->aline, opname[mars->opcode]);
+        break;
+    default:
+        break;
+    }
+
+    if (mars->modifier != MODNUM)
+        errprn(mars, M88ERR, mars->aline, ".");
+    if ((cell->A_mode == (FIELD_T) POSTINC) ||
+        (cell->B_mode == (FIELD_T) POSTINC))
+        errprn(mars, M88ERR, mars->aline, ">");
+}
+
 static void
 dfashell(mars_t* mars, char* expr, mem_struct* cell)
 {
@@ -1669,6 +1748,9 @@ dfashell(mars_t* mars, char* expr, mem_struct* cell)
             default:
                 errprn(mars, NOPERR, mars->aline, opname[mars->opcode]);        /* opcode < OPNUM */
             }
+
+        if (mars->SWITCH_8)
+            check_icws88(mars, cell);
 
         if (mars->modifier == MODNUM)        /* no modifier, pick default */
             switch (mars->opcode) {
@@ -2237,6 +2319,9 @@ void encode_warrior(mars_t* mars, warrior_struct* w, uShrt sspnt)
                             if (evalerrA == PMARS_OVERFLOW)
                                 errprn(mars, OFLERR, mars->aline, "");
 
+                            if ((mars->opcode == ORGOP || mars->opcode == PINOP) && mars->SWITCH_8)
+                                errprn(mars, M88ERR, mars->aline, opname[mars->opcode]);
+
                             if (mars->opcode == ORGOP)
                                 w->offset = normalize(mars, resultB);
 #ifdef SHARED_PSPACE
@@ -2292,7 +2377,7 @@ void encode_warrior(mars_t* mars, warrior_struct* w, uShrt sspnt)
 
 
 
-int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
+static int assemble_file(mars_t* mars, char* fName, warrior_struct* w)
 {
     FILE   *infp;
     uChar   cont = TRUE, conLine = FALSE, i;
@@ -2344,8 +2429,10 @@ int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
         if (*fName == '\0') {
             infp = stdin;
             pstart = stdinstart;
-        } else
+        } else {
             pstart = 0;
+            mars->parseFile = infp;        /* closed by parse_abort_cleanup() on an abort */
+        }
 
         lines = 0;
         mars->aline = NULL;
@@ -2372,6 +2459,7 @@ int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
                         conLine = FALSE;
                 } else if (ferror(infp)) {
                     errprn(mars, DSKERR, (line_st *) NULL, fName);
+                    mars->parseFile = NULL;
                     fclose(infp);
                     return PARSEERR;
                 } else
@@ -2416,9 +2504,10 @@ int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
         if (pstart)
             pstart--;
 
-        if (*fName)
+        if (*fName) {
+            mars->parseFile = NULL;
             fclose(infp);
-        else
+        } else
             stdinstart = pstart;        /* save value for next stdin reference */
 
         mars->line = 0;
@@ -2497,21 +2586,6 @@ int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
 /* exhaust related */
 
 
-/* pmars/rng.c random number generator
- */
-s32_t rng(s32_t seed)
-{
-    /* return FIX2INT(rb_eval_string("rand(2147483647)")); */
-    register s32_t temp = seed;
-    /* As pMARS pos.c: 0 is a fixed point of this generator, so -F equal to
-     * the minimum separation would otherwise repeat one placement forever. */
-    temp = (s32_t)((u32_t)temp & 0x7fffffffu);
-    if (!temp) temp = 1;
-    temp = 16807 * (temp % 127773) - 2836 * (temp / 127773);
-    if (temp < 0)
-        temp += 2147483647;
-    return temp;
-}
 
 
 void panic(const char *msg)
@@ -2524,11 +2598,14 @@ void panic(const char *msg)
 
 void usage(void)
 {
-    /* aMARS, 2026-12-27: identify the executable in usage output. */
-    printf("%s\n", PROGRAM_NAME);
-    printf("usage: %s [opts] warriors...\n", PROGRAM_NAME);
+    puts(PROGRAM_VERSION);
+    printf("usage: " PROGRAM_NAME " [opts] warriors...\n");
+    printf("      " PROGRAM_NAME " --version\n");
     printf("opts: -r <rounds>, -c <cycles>, -F <pos>, -s <coresize>,\n"
-           "      -p <maxprocs>, -l <maxlen>, -d <minsep>, -bk, -X\n"
+           "      -p <maxprocs>, -l <maxlen>, -d <minsep>, -P, -8, -bk, -X\n"
+           "      -8: enforce ICWS'88 rules when assembling (pMARS -8)\n"
+           "      -P: every placement in both starting orders (pMARS -P); without -r,\n"
+           "          2*(coresize-2*minsep+1) rounds play each once\n"
            "      -X: disable default safe early ties; preserve final core/queues\n      -E: enable safe early ties (default; compatibility option)\n");
 #if EXMARS_FIXED_CORESIZE || EXMARS_FIXED_PROCESSES || EXMARS_FIXED_CYCLES
     printf("compiled constants (0=dynamic): core=%u processes=%lu cycles=%lu\n",
@@ -2538,88 +2615,6 @@ void usage(void)
     exit(1);
 }
 
-void clear_results(mars_t* mars)
-{
-    memset(mars->results, 0, sizeof(u32_t)*mars->nWarriors*(mars->nWarriors+1));
-    /*
-      unsigned int i, j;
-      for (i=0; i<NWarriors; i++) {
-      for (j=0; j<=NWarriors; j++) {
-      Results[i*(NWarriors+1) + j] = 0;
-      }
-      }
-    */
-}
-
-void save_pspaces(mars_t* mars)
-{
-    memcpy(mars->pspaces, mars->pspacesOrigin, sizeof(pspace_t *)*mars->nWarriors );
-}
-
-void amalgamate_pspaces(mars_t* mars)
-{
-    unsigned int i, j;
-
-    /* Share p-space according to PINs. */
-    for (i=0; i<mars->nWarriors; i++) {
-        if ( mars->warriors[i].have_pin ) {
-            for (j=0; j<i; j++) {
-                if ( mars->warriors[j].have_pin &&
-                     mars->warriors[j].pin == mars->warriors[i].pin )
-                {
-                    pspace_share(mars->pspaces[i], mars->pspaces[j]);
-                }
-            }
-        }
-    }
-}
-
-
-void load_warriors(mars_t* mars)
-{
-    unsigned int i;
-    for (i=0; i<mars->nWarriors; i++) {
-        sim_load_warrior(mars, mars->positions[i], mars->warriors[i].code, mars->warriors[i].len);
-    }
-}
-
-void set_starting_order(unsigned int round, mars_t* mars)
-{
-    unsigned int i;
-
-    /* Copy load positions into starting positions array
-       with a cyclic shift of rounds places. */
-    for (i=0; i<mars->nWarriors; i++) {
-        unsigned int j = (i+round) % (mars->nWarriors);
-        mars->startPositions[i] =(field_t)((mars->positions[j] + mars->warriors[j].start ) % (mars->coresize));
-    }
-
-    /* Copy p-spaces into simulator p-space array with a
-       cyclic shift of rounds places. */
-    /*
-      ps = sim_get_pspaces();
-      for (i=0; i<NWarriors; i++) {
-      ps[i] = PSpaces[(i + round) % NWarriors];
-      }
-    */
-    for (i=0; i<mars->nWarriors; i++) {
-        mars->pspacesOrigin[i] = mars->pspaces[(i + round) % (mars->nWarriors)];
-    }
-}
-
-void accumulate_results(mars_t* mars)
-{
-    unsigned int i;
-
-    /* Fetch the results of the last round from p-space location 0
-       that has been updated by the simulator. */
-    for (i=0; i<mars->nWarriors; i++) {
-        unsigned int result;
-        result = pspace_get(mars->pspaces[i], 0);
-        /* printf("%d ", result); */
-        mars->results[i*(mars->nWarriors+1) + result]++;
-    }
-}
 
 void output_results(mars_t* mars)
 {
@@ -2639,146 +2634,12 @@ void output_results(mars_t* mars)
     }
 }
 
-/*---------------------------------------------------------------
- * Warrior positioning algorithms
- *
- * These are pMARS compatible.  Warrior 0 is always positioned at 0.
- * posit() and npos() are transcribed from pmars/pos.c.  */
 
-#define RETRIES1 20                /* how many times to try generating one
-                                    * position */
-#define RETRIES2 4                /* how many times to start backtracking */
-int posit(s32_t *seed, mars_t* mars)
-{
-    unsigned int pos = 1, i;
-    unsigned int retries1 = RETRIES1, retries2 = RETRIES2;
-    int     diff;
-
-    do {
-        /* generate */
-        *seed = rng(*seed);
-        /*mars->positions[pos] = (field_t)(rand()%(mars->coresize - 2*mars->minsep+1) + mars->minsep);*/
-        mars->positions[pos] = (field_t)((*seed % (mars->coresize - 2*mars->minsep+1))+mars->minsep);
-
-        /* test for overlap */
-        for (i = 1; i < pos; ++i) {
-            /* calculate positive difference */
-            diff = (int) mars->positions[pos] - mars->positions[i];
-            if (diff < 0)
-                diff = -diff;
-            if ((unsigned int)diff < mars->minsep)
-                break;      /* overlap! */
-        }
-
-        if (i == pos)       /* no overlap, generate next number */
-            ++pos;
-        else {          /* overlap */
-            if (!retries2)
-                return 1;   /* exceeded attempts, fail */
-            if (!retries1) {    /* backtrack: generate new sequence starting */
-                pos = i;    /* at arbitrary position (last conflict) */
-                --retries2;
-                retries1 = RETRIES1;
-            } else      /* generate new current number (pos not
-                         * incremented) */
-                --retries1;
-        }
-    } while (pos < mars->nWarriors);
-    return 0;
-}
-
-void npos(s32_t *seed, mars_t* mars)
-{
-    unsigned int i, j;
-    unsigned int temp;
-    unsigned int room = mars->coresize - mars->minsep*mars->nWarriors+1;
-
-    /* Choose NWarriors-1 positions from the available room. */
-    for (i = 1; i < mars->nWarriors; i++) {
-        *seed = rng(*seed);
-        temp = *seed % room;
-        for (j = i - 1; j > 0; j--) {
-            if (temp > mars->positions[j])
-                break;
-            mars->positions[j+1] = mars->positions[j];
-        }
-        mars->positions[j+1] = temp;
-    }
-
-    /* Separate the positions by minsep cells. */
-    temp = mars->minsep;
-    for (i = 1; i < mars->nWarriors; i++) {
-        mars->positions[i] += temp;
-        temp += mars->minsep;
-    }
-
-    /* Random permutation of positions. */
-    for (i = 1; i < mars->nWarriors; i++) {
-        *seed = rng(*seed);
-        j = *seed % (mars->nWarriors - i) + i;
-        temp = mars->positions[j];
-        mars->positions[j] = mars->positions[i];
-        mars->positions[i] = temp;
-    }
-}
-
-
-s32_t compute_positions(s32_t seed, mars_t* mars)
-{
-    u32_t avail = mars->coresize+1 - mars->nWarriors * mars->minsep;
-
-    mars->positions[0] = 0;
-
-    /* Case single warrior. */
-    if (mars->nWarriors == 1) return seed;
-
-    /* Case one on one. */
-    if (mars->nWarriors == 2) {
-        mars->positions[1] = (field_t)(mars->minsep + seed % avail);
-        /*printf("s: %ld\n", mars->positions[pos]),
-          ++seedtest[mars->positions[pos]];*/
-        seed = rng(seed);
-        return seed;
-    }
-
-    if (mars->nWarriors>2) {
-        if (posit(&seed, mars)) {
-            npos(&seed, mars);
-        }
-    }
-    return seed;
-}
-
+/* The command-line tool's check: exits with the message. */
 void check_sanity(mars_t* mars)
 {
-    u32_t space_used;
-    unsigned int i;
-
-    /* Make sure each warrior has some code. */
-    for (i=0; i<mars->nWarriors; i++) {
-        if (mars->warriors[i].len == 0) {
-            sprintf(mars->errmsg,"warrior %d has no code\n", i);
-            panic(mars->errmsg);
-        }
-    }
-
-    /* Make sure there is some minimum sepation. */
-    if ( mars->minsep == 0 ) {
-        mars->minsep = min(mars->coresize/mars->nWarriors, mars->maxWarriorLength);
-    }
-
-    /* Make sure minsep dominates the lengths of all warriors. */
-    for (i=0; i<mars->nWarriors; i++) {
-        if ( mars->minsep < mars->warriors[i].len ) {
-            panic("minimum separation must be >= longest warrior\n");
-        }
-    }
-
-    /* Make sure there is space for all warriors to be loaded. */
-    space_used = mars->nWarriors*mars->minsep;
-    if ( space_used > mars->coresize ) {
-        panic("warriors too large to fit into core\n");
-    }
+    const char *error = sanity_error(mars);
+    if (error) panic(error);
 }
 
 
@@ -2790,6 +2651,7 @@ void readargs(int argc, char** argv, mars_t* mars) {
     char c;
     int cix;
     int tmp;
+    int roundsGiven = 0;
     warriorNames_t* currWarrior = NULL;
 
     mars->warriorNames = NULL;
@@ -2809,6 +2671,8 @@ void readargs(int argc, char** argv, mars_t* mars) {
                     case 'm': mars->isMultiWarriorOutput = 1; break;
                     case 'E': mars->earlyExit = 1; break;
                     case 'X': mars->earlyExit = 0; break;
+                    case 'P': mars->permutate = 1; break;
+                    case '8': mars->SWITCH_8 = 1; break;
 
                     case 'F':
                         if ( n == argc-1 || !isdigit(argv[n+1][0]) )
@@ -2822,8 +2686,8 @@ void readargs(int argc, char** argv, mars_t* mars) {
                             panic( "bad argument for option -s\n");
                         c = 0;
                         mars->coresize = atoi( argv[++n] );
-                        if ( mars->coresize <= 0 )
-                            panic( "core size must be > 0\n");
+                        if ( mars->coresize == 0 || mars->coresize > 65535 )
+                            panic( "core size must be 1..65535\n");
                         break;
 
                     case 'l':
@@ -2861,6 +2725,7 @@ void readargs(int argc, char** argv, mars_t* mars) {
                         if ( tmp < 0 )
                             panic( "can't do a negative number of rounds!\n" );
                         mars->rounds = tmp;
+                        roundsGiven = 1;
                         break;
                     case 'c':
                         if ( n == argc-1 || !isdigit(argv[n+1][0]) )
@@ -2899,6 +2764,13 @@ void readargs(int argc, char** argv, mars_t* mars) {
 
     if ( mars->nWarriors == 0 )
         usage();
+    if (mars->permutate) {
+        /* As pMARS: before assembly, so ROUNDS is predefined to the count. */
+        if (mars->nWarriors != 2)
+            panic(permutateMultiWarrior);
+        if (!roundsGiven)
+            mars->rounds = mars_permutations(mars);
+    }
 }
 
 
@@ -2990,9 +2862,14 @@ void pmars2exhaust(mars_t* mars, warrior_struct** warriors, int wCount)
 
 
 int main(int argc, char** argv) {
-    u32_t i, seed;
+    u32_t i;
     warriorNames_t* currWarrior;
     warrior_struct** warriors;
+
+    if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+        puts(PROGRAM_VERSION);
+        return 0;
+    }
 
     /* setup mars */
     mars_t* mars = init(argc, argv);
@@ -3037,36 +2914,9 @@ int main(int argc, char** argv) {
     }
 #endif
     /* fight! */
-    
     check_sanity(mars);
-    clear_results(mars);
-
-    if (mars->fixedPosition) {
-        seed = mars->fixedPosition - mars->minsep;
-    } else {
-        seed = rng(mars->seed);
-    }
-
-    save_pspaces(mars);
-    amalgamate_pspaces(mars);   /* Share P-spaces with equal PINs */
-
-    /* Fight rounds rounds. */
-    for (i=0; i < mars->rounds; ++i) {
-        int nalive;
-        sim_clear_core(mars);
-
-        seed = compute_positions(seed, mars);
-        load_warriors(mars);
-        set_starting_order(i, mars);
-
-        nalive = sim_mw(mars, mars->startPositions, mars->deaths);
-        if (nalive<0)
-            panic(mars->errmsg);
-
-        accumulate_results(mars);
-    }
-    mars->seed = seed;
-
+    if (mars_match(mars) != MATCH_OK)
+        panic(mars->errmsg);
 
     output_results(mars);
     sim_free_bufs(mars);
@@ -3082,7 +2932,7 @@ int main(int argc, char** argv) {
  */
 #include <string.h> // Make sure this is at the top of pmars.c
 
-int assemble_warrior_from_string(mars_t* mars, const char* redcode_string, warrior_struct* w)
+static int assemble_string(mars_t* mars, const char* redcode_string, warrior_struct* w)
 {
     /* Most setup is copied directly from assemble_warrior */
     uChar   cont = TRUE, conLine = FALSE, i;
@@ -3254,3 +3104,63 @@ int assemble_warrior_from_string(mars_t* mars, const char* redcode_string, warri
     return (mars->errorcode);
 }
 
+/* After a parse_abort(): free what the parser held and report the code. The
+ * warrior keeps its name/author/date/version strings, as after any failed
+ * assembly; the caller frees them. mars->errmsg says what went wrong. */
+static int parse_abort_cleanup(mars_t* mars, warrior_struct* w, int code)
+{
+    if (mars->parseFile) {
+        fclose(mars->parseFile);
+        mars->parseFile = NULL;
+    }
+    cleanmem(mars);
+    while (mars->srctbl) {
+        src_st *tmp = mars->srctbl;
+        mars->srctbl = mars->srctbl->nextsrc;
+        FREE(tmp->src);
+        FREE(tmp);
+    }
+    FREE(w->instBank);
+    w->instLen = 0;
+    mars->ierr = 0;
+    mars->errorcode = code;
+    reset_regs(mars);
+    return code;
+}
+
+/*
+ * The public entry points. They return SUCCESS (0) or an error code:
+ * PARSEERR for a warrior that does not assemble (also after too many errors),
+ * MEMERR when memory ran out, SERIOUS for an internal error. They never exit().
+ */
+int assemble_warrior(mars_t* mars, char* fName, warrior_struct* w)
+{
+    jmp_buf here;
+    jmp_buf *outer = mars->parseAbort;
+    int code;
+
+    mars->parseAbort = &here;
+    mars->parseFile = NULL;
+    if (setjmp(here) == 0)
+        code = assemble_file(mars, fName, w);
+    else
+        code = parse_abort_cleanup(mars, w, mars->errorcode);
+    mars->parseAbort = outer;
+    return code;
+}
+
+int assemble_warrior_from_string(mars_t* mars, const char* redcode_string, warrior_struct* w)
+{
+    jmp_buf here;
+    jmp_buf *outer = mars->parseAbort;
+    int code;
+
+    mars->parseAbort = &here;
+    mars->parseFile = NULL;
+    if (setjmp(here) == 0)
+        code = assemble_string(mars, redcode_string, w);
+    else
+        code = parse_abort_cleanup(mars, w, mars->errorcode);
+    mars->parseAbort = outer;
+    return code;
+}

@@ -6,3 +6,12 @@ __pycache__/
 /sim.c
 /sim_loop.inc
 /benchmarks/run/
+/benchmarks/sizes/
+*.dll
+*.dll.a
+/Mars*.pyd
+/Mars.so
+/Warrior.py
+/Warrior.rb
+/trace.inc
+/benchmarks/trace-run/

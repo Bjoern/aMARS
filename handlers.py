@@ -1,7 +1,7 @@
 """Emit GNU as handlers in exMARS encoding order. Low word A, high word B."""
 from pathlib import Path
 
-ops = "dat spl mov djn add jmz sub seq sne slt jmn jmp nop mul mod div".split()
+ops = "dat spl mov djn add jmz sub seq sne slt jmn jmp nop mul mod div ldp stp".split()
 fields = ["aa bb", "aa", "bb", "ab", "ba", "ba ab", "aa bb"]
 simple = dict(dat="die", spl="split", jmp="jump", nop="next")
 suffix = r"\n"
@@ -10,7 +10,21 @@ def handler(op, mod):
     lines = []
     emit = lines.append
     pairs = fields[mod].split()
-    if op in ("djn", "jmz", "jmn"):
+    if op in ("mov","djn","add","sub","mul","ldp"):
+        emit("trace_write")
+    elif op in ("div","mod"):
+        # A partial two-field operation still commits one write.
+        mask = "0xffffffff" if len(pairs)==2 else ("0xffff" if pairs[0][0]=="a" else "0xffff0000")
+        emit("trace_write "+mask)
+    if op in ("ldp", "stp"):
+        # F, X and I use B like .B. Operand registers predate postincrement.
+        if mod not in (1, 3):
+            emit("shr r10d,16")
+        dest = 0 if mod in (1, 4) else 2
+        if op == "stp" and dest:
+            emit("shr r11d,16")
+        emit(f"pspace {suffix},{op},{dest}")
+    elif op in ("djn", "jmz", "jmn"):
         for _, b in pairs:
             if op == "djn":
                 emit(f"decrement r9,{2*(b=='b')}")
@@ -72,17 +86,16 @@ def handler(op, mod):
             elif op == "mul":
                 emit("imul eax,ecx")
                 emit("xor edx,edx")
-                emit("mov ecx,core_cells")
+                emit("load_core")
                 emit("div ecx")
                 result = "dx"
             elif op == "add":
                 emit("add eax,ecx")
-                emit("lea edx,[rax-core_cells]")
-                emit("cmp eax,core_cells")
+                emit("reduce_sum")
                 emit("cmovae eax,edx")
             else:
                 emit("sub eax,ecx")
-                emit("lea edx,[rax+core_cells]")
+                emit("restore_difference")
                 emit("cmovb eax,edx")
             emit(f"mov [r9+{2*(b=='b')}],{result}")
             if divide:
@@ -124,9 +137,10 @@ def specialize(labels):
     import json
     counts = json.loads(Path("tuning/profile.json").read_text())
     hot = {int(i) for i in sorted(counts, key=counts.get, reverse=True)[:128]}
+    trace_dispatch(labels,hot)
     args = r" \n,\other,\otherhead,\tail"
     out = [r".macro fast n,other,otherhead,tail", '.section .rdata,"dr"', ".balign 64",r"fasttable\n:"]
-    for i in range(8192):
+    for i in range(len(ops) << 9):
         name = f"hot{i}_" if i in hot else "decode"
         out.append("  .quad "+name+suffix)
     out.append(".text")
@@ -182,3 +196,67 @@ def specialize(labels):
             out.append("jmp "+target+suffix)
     out.append(".endm")
     Path("fast.inc").write_text("\n".join(out)+"\n")
+
+
+def trace_dispatch(labels,hot):
+    """Emit one decoder per mode pair, sharing identical bodies. Frequently
+    executed encodings jump straight to their handler after resolution."""
+    bodies = {}
+    out = ['.section .rdata,"dr"', '.balign 64', 'trace_table:']
+    for i in range(len(ops)<<9):
+        op, mod = ops[i>>9], (i>>6)&7
+        if mod==7:
+            out.append("    .quad die0")
+            continue
+        copy = op=="mov" and mod==6
+        short = op in ("dat","spl")
+        body = []
+        emit = body.append
+        for a, mode in ((True,i&7),(False,(i>>3)&7)):
+            ptr, val = ("r8","r10d") if a else ("r9","r11d")
+            # MOV.I does not read its destination. DAT/SPL only perform
+            # B-side effects. An immediate operand never counts as a read.
+            read = a or not (copy or short)
+            side = mode in (3,4,6,7)
+            if not a and short and not side:
+                continue
+            if mode==1:
+                emit(f"mov {ptr},rbx")
+            elif a:
+                emit("movzx ecx,word ptr [rbx]")
+                emit("address r8,rbx")
+            offset = 2 if mode<5 else 0
+            if side:
+                emit(f"mark_update {ptr}")
+                if mode in (3,6):
+                    emit(f"decrement {ptr},{offset}")
+                else:
+                    emit(f"lea rdx,[{ptr}+{offset}]")
+            elif mode>=2:
+                emit(f"mark_read {ptr}")
+            if mode>=2 and (a or not short):
+                emit(f"movzx ecx,word ptr [{ptr}+{offset}]")
+                emit(f"address {ptr},{ptr}")
+            if read:
+                if mode!=1:
+                    emit(f"mark_read {ptr}")
+                if not short:
+                    emit(f"mov {val},[{ptr}]")
+            if mode in (4,7):
+                emit("postincrement")
+        if short or copy or i in hot:
+            name = "copy" if copy else simple.get(op)
+            if not name:
+                name = labels[handler(op,mod)]
+            emit("jmp "+name+"0")
+        else:
+            emit("shr eax,6")
+            emit("lea rdx,[rip+ops0]")
+            emit("jmp [rdx+rax*8]")
+        label = bodies.setdefault(tuple(body),f"trace_{i}")
+        out.append("    .quad "+label)
+    out.append(".text")
+    for body,name in bodies.items():
+        out.append(name+":")
+        out.extend("    "+line for line in body)
+    Path("trace.inc").write_text("\n".join(out)+"\n")

@@ -3,8 +3,86 @@
    rcx = core end, rdx = queue end, r8 = warrior table, r9d = cycles (negative permits early ties).
    Returns -1 on tie or the id of the eliminated warrior. */
 .intel_syntax noprefix
-/* Also visible in the assembler-generated arithmetic handlers. */
-.equ core_cells,DUEL_CORE
+/* After eight pushes, the stack arguments start at rsp+104.
+   The caller supplies sizes per round. No writable global settings. */
+.equ spaces,104
+.equ cells,112
+.equ limit,120
+.equ queue_start,128
+.equ alive,136
+.equ deaths,144
+.equ slots,152
+.equ core_bytes,160
+
+.macro load_core
+#ifdef RUNTIME_SIZE
+    mov ecx,[rsp+cells]
+#else
+    mov ecx,DUEL_CORE
+#endif
+.endm
+.macro reduce_sum
+#ifdef RUNTIME_SIZE
+    mov edx,eax
+    sub edx,[rsp+cells]
+#else
+    lea edx,[rax-DUEL_CORE]
+    cmp eax,DUEL_CORE
+#endif
+.endm
+.macro restore_difference
+#ifdef RUNTIME_SIZE
+    load_core
+    lea edx,[rax+rcx]
+#else
+    lea edx,[rax+DUEL_CORE]
+#endif
+.endm
+.macro wrap_ip
+#ifdef RUNTIME_SIZE
+    sub rbx,[rsp+core_bytes]
+#else
+    sub rbx,(6*DUEL_CORE)
+#endif
+.endm
+.macro check_increment
+#ifdef RUNTIME_SIZE
+    load_core
+    cmp word ptr [rdx],cx
+#else
+    cmp word ptr [rdx],DUEL_CORE
+#endif
+.endm
+
+/* Slot zero is private even when warriors share the same PIN. */
+.macro pspace n,op,dest
+    mov rcx,[rsp+spaces]
+#ifdef MULTI
+    mov eax,[r14+40]
+    mov rcx,[rcx+rax*8]
+#else
+    mov rcx,[rcx+8*\n]
+#endif
+    .ifc \op,ldp
+        movzx eax,r10w
+    .else
+        movzx eax,r11w
+    .endif
+    xor edx,edx
+    div dword ptr [rsp+slots]
+    lea rax,[rcx+20]
+    test edx,edx
+    jz .Lslot\@
+    mov rax,[rcx]
+    lea rax,[rax+rdx*2]
+.Lslot\@:
+    .ifc \op,ldp
+        mov ax,[rax]
+        mov [r9+\dest],ax
+    .else
+        mov [rax],r10w
+    .endif
+.endm
 .text
 .global duel
 .seh_proc duel
@@ -17,11 +95,17 @@ duel:
     mov r12,rcx
     mov r13,rdx
     mov ebp,r9d
+#ifdef SOLO
+    solo_init
+#elif defined(MULTI)
+    mov r14,r8
+    jmp turn
+#else
     mov dword ptr [rsp+88],0
     test ebp,ebp
     jns 1f
     neg ebp
-#if 2 * DUEL_PROCS >= DUEL_CORE
+#if defined(RUNTIME_SIZE) || 2 * DUEL_PROCS >= DUEL_CORE
     /* First try the last cell, usually outside the loaded warriors. */
     lea rax,[r12-6]
     mov [rsp+96],rax
@@ -36,23 +120,36 @@ duel:
     mov dword ptr [rsp+80],1
     mov dword ptr [rsp+84],1
     jmp fetch0
+#endif
 
 /* Check only at a queue head wrap, before committing the dequeue.
    This adds no instructions to the ordinary non-wrapping path. In
    small-process hills a wrap can happen every few turns, so skip
    the scan unless its interval scales with the size of the core. */
 .macro check_survival head
-#if 2 * DUEL_PROCS >= DUEL_CORE
+#if defined(RUNTIME_SIZE) || 2 * DUEL_PROCS >= DUEL_CORE
     cmp dword ptr [rsp+88],0
     je .Lcontinue\@
     /* Recheck the last DAT, DIV or MOD. MOV.I may have replaced it,
        so only a fresh full scan can prove a tie. */
+#ifdef RUNTIME_SIZE
+    mov eax,[rsp+cells]
+    inc eax
+    shr eax,1
+    cmp [rsp+limit],eax
+    jb .Lcontinue\@
+#endif
     mov rdx,[rsp+96]
     movzx eax,word ptr [rdx+4]
     sub eax,512
     cmp eax,13*512
     jae .Lcontinue\@
+#ifdef RUNTIME_SIZE
+    mov rdx,r12
+    sub rdx,[rsp+core_bytes]
+#else
     lea rdx,[r12-6*DUEL_CORE]
+#endif
 .Lscan\@:
     /* Only MOV.I copies opcodes. If every cell is SPL through MUL,
        DAT and MOD/DIV cannot appear again. The bridge excludes STP. */
@@ -78,13 +175,19 @@ duel:
 .Lresume\@:
     .text 1
 .Lwrap\@:
+#if !defined(MULTI) && !defined(SOLO)
     .ifc \ptr,r14
         check_survival \ptr
     .endif
     .ifc \ptr,rdi
         check_survival \ptr
     .endif
+#endif
+#ifdef RUNTIME_SIZE
+    mov \ptr,[rsp+queue_start]
+#else
     sub \ptr,(8*(2*DUEL_PROCS+1))
+#endif
     jmp .Lresume\@
     .text 0
 .endm
@@ -93,7 +196,12 @@ duel:
 .macro address dst,base
     lea ecx,[rcx+rcx*2]
     lea \dst,[\base+rcx*2]
+#ifdef RUNTIME_SIZE
+    mov rcx,\dst
+    sub rcx,[rsp+core_bytes]
+#else
     lea rcx,[\dst-(6*DUEL_CORE)]
+#endif
     cmp \dst,r12
     cmovae \dst,rcx
 .endm
@@ -101,7 +209,13 @@ duel:
 .macro decrement ptr,offset
     sub word ptr [\ptr+\offset],1
     jnc 1f
+#ifdef RUNTIME_SIZE
+    load_core
+    dec ecx
+    mov word ptr [\ptr+\offset],cx
+#else
     mov word ptr [\ptr+\offset],(DUEL_CORE-1)
+#endif
 1:
 .endm
 
@@ -132,7 +246,7 @@ apost\id:
     address \dst,\dst
     mov \val,[\dst]
     add word ptr [rdx],1
-    cmp word ptr [rdx],DUEL_CORE
+    check_increment
     jne ready\id
     mov word ptr [rdx],0
     jmp ready\id
@@ -149,7 +263,7 @@ bpost\id:
     address \dst,\dst
     mov \val,[\dst]
     add word ptr [rdx],1
-    cmp word ptr [rdx],DUEL_CORE
+    check_increment
     jne ready\id
     mov word ptr [rdx],0
     jmp ready\id
@@ -185,7 +299,7 @@ ready\id:
    place the correction in subsection 1, inside duel's unwind range. */
 .macro postincrement
     add word ptr [rdx],1
-    cmp word ptr [rdx],DUEL_CORE
+    check_increment
     je .Lreset\@
 .Lafter\@:
     .text 1
@@ -224,9 +338,18 @@ ready\id:
     add rbx,6
     cmp rbx,r12
     je 4f
+#ifdef RUNTIME_SIZE
+    cmp ebp,[rsp+limit]
+#else
     cmp ebp,DUEL_PROCS
+#endif
     jb 4f
+#ifdef RUNTIME_SIZE
+    mov ecx,[rsp+limit]
+    cmp [rsp+80+4*\n],ecx
+#else
     cmp dword ptr [rsp+80+4*\n],DUEL_PROCS
+#endif
     jae 5f
     inc dword ptr [rsp+80+4*\n]
     mov [\tail],rbx
@@ -239,6 +362,23 @@ ready\id:
     jmp split\n
 5:
     queue_dispatch \n,\other,\head,\tail,1
+.endm
+
+.macro decode_operands n
+decode\n:
+    movzx ecx,word ptr [rbx]
+    address r8,rbx
+    mov ecx,eax
+    and ecx,7
+    operand A\n,r8,r10d
+    mov ecx,eax
+    shr ecx,3
+    and ecx,7
+    operand B\n,r9,r11d
+    shr eax,6
+    lea rdx,[rip+ops\n]
+    jmp [rdx+rax*8]
+
 .endm
 
 .macro warrior n,other,otherhead,tail
@@ -258,30 +398,23 @@ done\n:
 fetch\other:
     fetch \other,\otherhead
 wrapip\n:
-    sub rbx,(6*DUEL_CORE)
+    wrap_ip
     jmp enqueue\n
 
-decode\n:
-    movzx ecx,word ptr [rbx]
-    address r8,rbx
-    mov ecx,eax
-    and ecx,7
-    operand A\n,r8,r10d
-    mov ecx,eax
-    shr ecx,3
-    and ecx,7
-    operand B\n,r9,r11d
-    shr eax,6
-    lea rdx,[rip+ops\n]
-    jmp [rdx+rax*8]
+    decode_operands \n
 
 split\n:
     add rbx,6
     cmp rbx,r12
     jb 1f
-    sub rbx,(6*DUEL_CORE)
+    wrap_ip
 1:
+#ifdef RUNTIME_SIZE
+    mov ecx,[rsp+limit]
+    cmp [rsp+80+4*\n],ecx
+#else
     cmp dword ptr [rsp+80+4*\n],DUEL_PROCS
+#endif
     jae enqueue\n
     inc dword ptr [rsp+80+4*\n]
     mov [\tail],rbx
@@ -290,7 +423,11 @@ split\n:
     advance \tail
     /* Both warriors have at most ebp turns left. Without STP, a
        guaranteed tie preserves all persistent state. */
+#ifdef RUNTIME_SIZE
+    cmp ebp,[rsp+limit]
+#else
     cmp ebp,DUEL_PROCS
+#endif
     jae done\n
     cmp ebp,[rsp+80]
     jae done\n
@@ -312,7 +449,7 @@ skip\n:
     add rbx,6
     cmp rbx,r12
     jb next\n
-    sub rbx,(6*DUEL_CORE)
+    wrap_ip
     jmp next\n
 copy\n:
     movzx ecx,word ptr [r8+4]
@@ -324,6 +461,14 @@ copy\n:
 .endm
 
 .include "ops.inc"
+#ifdef SOLO
+#include "solo_loop.inc"
+#else
+.macro trace_write mask=0
+.endm
+#ifdef MULTI
+#include "scheduler.inc"
+#else
 .include "fast.inc"
 warrior 0,1,rdi,r15
 warrior 1,0,r14,rsi
@@ -339,6 +484,8 @@ finish:
     mov [rcx+64],edx
     mov edx,[rsp+84]
     mov [rcx+16],edx
+#endif
+#endif
 .irp reg,r15,r14,r13,r12,rsi,rdi,rbp,rbx
     pop \reg
 .endr

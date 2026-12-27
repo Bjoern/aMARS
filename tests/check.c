@@ -1,5 +1,5 @@
 /* Adapted from the exMARS engine regression test, 2026-12-27. Compare exact state
-   for all legal no-P-space encodings, then test long-lived queues. */
+   for all legal encodings including P-space, then test long-lived queues. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,9 +20,9 @@ static void digest(uint32_t value) {
 }
 int main(void) {
     unsigned test, round, i, j;
-    for (test = 0; test < 7168 + 2 + 7168; ++test) {
+    for (test = 0; test < 8064 + 2 + 8064; ++test) {
         mars_t *m = calloc(1, sizeof(*m));
-        unsigned n = test < 7170 ? test : test - 7170;
+        unsigned n = test < 8066 ? test : test - 8066;
         unsigned am = n % 8; n /= 8;
         unsigned bm = n % 8; n /= 8;
         unsigned mod = n % 7; n /= 7;
@@ -36,7 +36,7 @@ int main(void) {
         for (round = 0; round < 2; ++round) {
             for (i = 0; i < m->coresize; ++i) {
                 insn_t *p = &m->coreMem[i];
-                p->in = (random32() % 16 << 9) | (random32() % 7 << 6)
+                p->in = (random32() % 18 << 9) | (random32() % 7 << 6)
                         | (random32() % 8 << 3) | (random32() % 8);
                 p->a = random32() % m->coresize;
                 p->b = random32() % m->coresize;
@@ -50,7 +50,7 @@ int main(void) {
                 m->coreMem[pos].b = test % 2 ? 0 : 1;
             }
 
-            if (test >= 7170) {
+            if (test >= 8066) {
                 /* Repeat all encodings at the last core cell and its
                    opposite. Force indirect pointer wrap and aliasing.
                    Exercise both A/B postincrement from (DUEL_CORE-1) and
@@ -64,7 +64,7 @@ int main(void) {
                     insn_t *target = &m->coreMem[(pos + 1) % DUEL_CORE];
                     target->a = target->b = round ? 0 : (DUEL_CORE-1);
                 }
-            } else if (test >= 7168) {
+            } else if (test >= 8064) {
                 /* Long runs force queue wrap and SPL saturation. */
                 m->cycles = 80000 + 4 * (DUEL_PROCS > 8000 ? DUEL_PROCS : 0);
                 for (i = 0; i < DUEL_CORE; ++i) {
@@ -73,6 +73,7 @@ int main(void) {
                 }
             }
             int alive = sim_mw(m, m->positions, m->deaths);
+            if (alive < 0) return 12;
             digest(alive);
             for (i = 0; i < m->nWarriors - alive; ++i) digest(m->deaths[i]);
             for (i = 0; i < m->coresize; ++i) {
@@ -101,7 +102,7 @@ int main(void) {
         }
 
         printf("%u %016llx\n",test,(unsigned long long)hash);
-        if (test == 7168) {
+        if (test == 8064) {
             /* The first warrior overwrites the next scheduled DAT with
                MOV.I #0,$distance. A stale opcode would kill player two. */
             m->cycles = 1;
@@ -122,7 +123,7 @@ int main(void) {
             if (sim_mw(m, m->positions, m->deaths) != 1 ||
                 m->deaths[0] != 0) return 11;
         }
-        if (test == 7169) {
+        if (test == 8065) {
             /* Force a short SPL tie while DAT remains present. */
             m->earlyExit = 1;
             m->cycles = 2;
@@ -135,6 +136,6 @@ int main(void) {
         }
         sim_free_bufs(m);
     }
-    printf("14338 cases, 28676 rounds: %016llx\n", (unsigned long long)hash);
+    printf("16130 cases, 32260 rounds: %016llx\n", (unsigned long long)hash);
     return 0;
 }

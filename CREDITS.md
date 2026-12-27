@@ -11,12 +11,13 @@
   the pMARS parser and Exhaust simulator, with ideas from
   [qMARS](https://github.com/martinus/qmars). See also the
   [maintained exMARS fork](https://github.com/Bjoern/exMARS).
-* The bundled C snapshot is from the optimized exMARS work used for the
-  measurements. It includes the pMARS compatibility fixes, optimized C
-  queue handling, MOV.I specialization and early-tie checks. Changes in
-  other exMARS branches do not automatically apply.
+* The bundled parser, match code, bindings, WebAssembly C adapters and
+  C reference engine are based on [exMARS e3c7ced](https://github.com/Bjoern/exMARS/commit/e3c7ced4ef480bdf0ff3da992f62a877c34cd079).
+  The [optimization log](EXPERIMENTS.md) identifies the builds used in
+  the historical benchmarks. The native adapters include allocation and
+  range checks for library use.
 
-## aMARS changes, 2026-12-27
+## aMARS changes
 
 The Windows x64 assembly interpreter, dispatch generator, lookahead and
 queue-wrap checks are part of aMARS. The build generates a local copy of
