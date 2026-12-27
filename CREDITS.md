@@ -22,7 +22,8 @@
 The Windows x64 assembly interpreter, dispatch generator, lookahead and
 queue-wrap checks are part of aMARS. The build generates a local copy of
 the C interpreter with [bridge.inc](bridge.inc) inserted after queue setup.
-The bundled pmars.c usage banner was adapted to show the selected executable.
+The match loop and simulator headers carry a per-match opcode bound for
+freshly loaded rounds. The bundled pmars.c usage banner was adapted to show the selected executable.
 The differential tests extend the exMARS regression harness. The compatibility
 fixtures and their expected pMARS results are included under tests/pmars_compat.
 

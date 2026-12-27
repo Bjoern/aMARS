@@ -156,3 +156,25 @@ pruning operand loads and reordering decoders by frequency gave no clear
 improvement over the original runtime-sized implementation. The
 [final DLL measurements](benchmarks/README.md#solo-tracing) use the
 public native entry point and exclude language binding overhead.
+
+## Checking opcodes once per match
+
+The [specialization experiment](benchmarks/hills/README.md#specialization)
+showed little benefit from removing LDP and STP handlers alone. Removing
+the full pre-round core scan as well looked promising, but the restricted
+test excluded validation cost and its separate runs varied in speed.
+
+The shipping match loop checks all participating warrior instructions once
+and passes an exclusive upper bound on the opcode to each freshly loaded
+round. DAT fills the rest of the core. MOV.I can only copy an existing
+opcode. A bound that includes STP disables early termination even if
+the instruction is initially unreachable. The check is per match so
+replacing a warrior or reusing a context cannot reuse stale information.
+Low-level calls with arbitrary core contents still use the original scan.
+
+The [paired experiment](benchmarks/hills/README.md#per-match-opcode-checks)
+kept both P-space opcodes and included classification inside the timer.
+Median throughput rose by 0.66% on Standard, 0.99% on Tiny, 1.27% on Nano,
+1.44% on P-space and 3.97% with eight processes. Shorter fights leave the
+initial scan a larger fraction of total time. The separate queue-wrap
+survival check still inspects the live core when needed.

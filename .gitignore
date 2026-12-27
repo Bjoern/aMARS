@@ -15,3 +15,4 @@ __pycache__/
 /Warrior.rb
 /trace.inc
 /benchmarks/trace-run/
+/benchmarks/hill-run/

@@ -37,7 +37,7 @@ def build(output, main, asm, core=8000, processes=8000, *, shared=False, flags=(
         sources.append(src/"pmars.c")
     subprocess.run(["gcc", "-std=gnu17", "-O3", "-fomit-frame-pointer", "-I", src,
                     f"-DDUEL_CORE={core}", f"-DDUEL_PROCS={processes}",
-                    *(['-DAMARS_TRACE', '-DPROGRAM_NAME="aMARS"'] if asm else []), *flags,
+                    *(['-DAMARS_PREPARED', '-DAMARS_TRACE', '-DPROGRAM_NAME="aMARS"'] if asm else []), *flags,
                     main, src/"pspace.c", *sources, *libs, "-o",
                     output if shared else output+".exe"], check=True)
 

@@ -1,5 +1,9 @@
 # Benchmarks
 
+See the [cross-engine hill benchmarks](hills/README.md) for the comparison
+using a common compiler, workload and timer across engines. The separate
+experiments below use their own workloads and timing boundaries.
+
 ## Assembly vs optimized exMARS
 
 The original test used one native Windows x64 process on an AMD Ryzen 9
@@ -36,6 +40,7 @@ used in each experiment and the follow-up tests.
 ## Running the current comparison
 
 The harness compares the bundled C engine with the current assembly code.
+The simulation-only timer excludes checking the warrior code once per pair.
 Historical results above describe the indicated versions. Provide a folder
 with the 59 original .red files named in corpus.json. The script checks
 SHA-256 hashes, including line endings. Warrior sources are not bundled.
@@ -95,7 +100,7 @@ per pairing, clearing, loading, simulation and scoring.
 
 This was a separate run on the same Ryzen 9 5900X with GCC 16.1.0.
 The aMARS and fMARS run used GCC 16.2.0. The pMARS time provides context
-for the score reference. We report no paired speedup against pMARS.
+for the score reference. This separate run was used only as a score reference.
 
 ## Solo tracing
 

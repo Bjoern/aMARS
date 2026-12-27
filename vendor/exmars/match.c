@@ -297,6 +297,11 @@ int mars_match(mars_t *mars)
     mars->pspacesRotated = 1;
     amalgamate_pspaces(mars);
 
+#ifdef AMARS_PREPARED
+    unsigned limit = 1; /* DAT */
+    for (unsigned w = 0; w < mars->nWarriors; ++w)
+        limit = sim_opcode_limit(limit, mars->warriors[w].code, mars->warriors[w].len);
+#endif
     for (i = 0; i < mars->rounds; ++i) {
         unsigned int starter = i;
         int nalive;
@@ -322,7 +327,11 @@ int mars_match(mars_t *mars)
         load_warriors(mars);
         set_starting_order(starter, mars);
 
+#ifdef AMARS_PREPARED
+        nalive = sim_loaded_round(mars, mars->startPositions, mars->deaths, limit);
+#else
         nalive = sim_mw(mars, mars->startPositions, mars->deaths);
+#endif
         if (nalive < 0) {
             free(permbuf);
             mars->seed = seed;

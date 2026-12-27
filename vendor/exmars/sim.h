@@ -37,6 +37,33 @@ int sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t* const code, u
 /* Returns -1 and sets errmsg if a fixed build receives conflicting settings. */
 int sim_mw(mars_t* mars, const field_t * const war_pos_tab, u32_t *death_tab );
 
+#ifdef AMARS_PREPARED
+#include "insn.h"
+
+/* A cleared core contains DAT. Only MOV.I copies an instruction encoding,
+ * so the greatest loaded opcode bounds the whole match, even after copying
+ * dormant STPs. Treat unstripped flags conservatively as unknown. */
+static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsigned len)
+{
+    for (unsigned i = 0; i < len; ++i) {
+        unsigned next = (code[i].in >> opPOS) + 1u;
+        if (next > limit) limit = next;
+    }
+    return limit;
+}
+
+/* Only for fresh cores populated exclusively from the classified code.
+ * Scope the proof to one call. Raw sim_mw callers may freely edit core. */
+static inline int sim_loaded_round(mars_t *mars, const field_t *starts,
+                                   u32_t *deaths, unsigned limit)
+{
+    mars->loadedOpcodeLimit = limit;
+    int alive = sim_mw(mars, starts, deaths);
+    mars->loadedOpcodeLimit = 0;
+    return alive;
+}
+#endif
+
 /* Solo execution trace: run one warrior alone for up to max_cycles and summarise
  * its survival, process spawning, and core read/write/incdec spread. */
 typedef struct {

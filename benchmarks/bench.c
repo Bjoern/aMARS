@@ -19,6 +19,8 @@ static int (*const engines[])(mars_t*,const field_t*,u32_t*)={sim_mw,asm_sim_mw}
 
 static void match(mars_t *m,int a,int b,int first,int blocks,FILE *out,int pass) {
     warrior_t *w[]={pool+a,pool+b};
+    unsigned limit=sim_opcode_limit(1,w[0]->code,w[0]->len);
+    limit=sim_opcode_limit(limit,w[1]->code,w[1]->len);
     char results[R+1]={0};
     for(int k=0;k<blocks;k++){
         long long ticks[2]={0};
@@ -33,9 +35,13 @@ static void match(mars_t *m,int a,int b,int first,int blocks,FILE *out,int pass)
                     start[i^(r&1)]=(p+w[i]->start)%8000;
                 }
                 LARGE_INTEGER t0,t1;
+                /* Both engines see the same fresh image. Only the assembly
+                   bridge uses the bound. The C reference ignores it. */
+                m->loadedOpcodeLimit=limit;
                 QueryPerformanceCounter(&t0);
                 int alive=engines[engine](m,start,m->deaths);
                 QueryPerformanceCounter(&t1);
+                m->loadedOpcodeLimit=0;
                 ticks[engine]+=t1.QuadPart-t0.QuadPart;
                 REQUIRE(alive==2 || (alive==1 && m->deaths[0]<2));
                 char winner=alive==2?'T':'A'+(1^m->deaths[0]^(r&1));

@@ -53,7 +53,15 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
             for (unsigned i=0;i<n;++i)
                 m->coreMem[(m->positions[i]+2)%size]=(insn_t){7,1,OP(EX_STP,EX_mAB,1,1)};
         } else m->earlyExit=0;
+#ifdef AMARS_PREPARED
+        /* The generated image is the entire initial warrior set here.
+           Exercise the prepared path with shared PINs and pending STP. */
+        unsigned bound=sim_opcode_limit(1,m->coreMem,size);
+        int alive=sim_loaded_round(m,m->positions,m->deaths,bound);
+        if (m->loadedOpcodeLimit) exit(6);
+#else
         int alive=sim_mw(m,m->positions,m->deaths);
+#endif
         if (alive<0) exit(3);
         if (m->earlyExit && pspace_get(m->pspacesOrigin[0],1)!=7) exit(5);
         mix(alive);

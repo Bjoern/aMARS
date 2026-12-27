@@ -291,6 +291,8 @@ typedef struct mars_st {
     /* match.c: mars->pspaces holds the warriors' P-spaces in input order
        and the previous match rotated pspacesOrigin. */
     int pspacesRotated;
+    /* aMARS only. Zero outside a round with known warrior code. */
+    unsigned loadedOpcodeLimit;
 } mars_t;
 
 /* The following holds the order in which opcodes, modifiers, and addr_modes

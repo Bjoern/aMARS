@@ -1,6 +1,6 @@
 import subprocess
 import sys
-from build import prepare, build, settings, executable, binding
+from build import prepare, build, settings, executable, binding, src
 
 core, processes = settings()
 prepare()
@@ -15,7 +15,7 @@ for source in ["tests/check.c", "tests/schedules.c", "tests/trace.c"]:
     if c != a:
         raise RuntimeError(next(((x,y) for x,y in zip(c,a) if x!=y), "missing output"))
     print(core, processes, a[-1].decode())
-build("survival", "tests/survival.c", True, core, processes)
+build("survival", "tests/survival.c", True, core, processes, flags=[src/"match.c"])
 subprocess.run(["./survival.exe"], check=True)
 subprocess.run([sys.executable,"tests/pmars_compat/run.py","./"+executable(core,processes)+".exe"],check=True)
 

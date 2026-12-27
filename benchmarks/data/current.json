@@ -1,0 +1,361 @@
+{
+  "cpu": "AMD Ryzen 9 5900X",
+  "logical_cpu": 6,
+  "compiler": "gcc (x86_64-posix-seh-rev1, Built by MinGW-Builds project) 16.2.0",
+  "units": "seconds per batch",
+  "pair_scores_sha256": {
+    "nano": "70b08fcb072cc91751b041adc913f68c28f78b83d81043c149f8d788ce6909ba",
+    "standard": "6e38b12451f1e5dd1845be6c2b61ab55307ff29e7c40b3f5619010749d764fe2",
+    "limited": "e6c46e944a1b4f10f2448f287d7d753699a1bab38b262425ebb21e52070b9689",
+    "tiny": "bde26fe50714723cec67e56a86fabca743f66aee5fec74d1de58dd5dace0b4bb",
+    "pspace": "502e868bc2e234c7a080ae3f239990c64b1565a06008d6d0bd7540f126b89fc1"
+  },
+  "results": {
+    "nano": {
+      "pmars": {
+        "seconds": [
+          1.2783238,
+          1.0936889,
+          1.0644905
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 173950,
+        "median": 1.0936889
+      },
+      "exmars": {
+        "seconds": [
+          0.468443,
+          0.4255259,
+          0.4276898
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 173950,
+        "median": 0.4276898
+      },
+      "fmars": {
+        "seconds": [
+          0.5929578,
+          0.6027274,
+          0.5983956
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 173950,
+        "median": 0.5983956
+      },
+      "generic": {
+        "seconds": [
+          0.3925885,
+          0.3263852,
+          0.3261434
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 173950,
+        "median": 0.3263852
+      },
+      "fixed": {
+        "seconds": [
+          0.3672991,
+          0.3251733,
+          0.3296162
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 173950,
+        "median": 0.3296162
+      }
+    },
+    "standard": {
+      "pmars": {
+        "seconds": [
+          17.2685391,
+          15.7807818,
+          15.8350661
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 15.8350661
+      },
+      "exmars": {
+        "seconds": [
+          7.247977,
+          7.0202745,
+          7.221389
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 7.221389
+      },
+      "fmars": {
+        "seconds": [
+          6.973113,
+          6.8863421,
+          6.9499992
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 6.9499992
+      },
+      "generic": {
+        "seconds": [
+          4.165982,
+          4.1768682,
+          4.1927523
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 4.1768682
+      },
+      "fixed": {
+        "seconds": [
+          3.9988677,
+          3.981816,
+          3.9984319
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 3.9984319
+      }
+    },
+    "limited": {
+      "pmars": {
+        "seconds": [
+          3.3189204,
+          3.3723231,
+          3.3452427
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 3.3452427
+      },
+      "exmars": {
+        "seconds": [
+          1.4336683,
+          1.4260641,
+          1.4434008
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 1.4336683
+      },
+      "fmars": {
+        "seconds": [
+          1.0806533,
+          1.0850837,
+          1.0856134
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 1.0850837
+      },
+      "generic": {
+        "seconds": [
+          0.8650544,
+          0.854706,
+          0.8616028
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 0.8616028
+      },
+      "fixed": {
+        "seconds": [
+          0.8300708,
+          0.8196278,
+          0.8143929
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 13688,
+        "median": 0.8196278
+      }
+    },
+    "tiny": {
+      "pmars": {
+        "seconds": [
+          12.9608781,
+          13.0302166,
+          13.124949
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 120000,
+        "median": 13.0302166
+      },
+      "exmars": {
+        "seconds": [
+          5.6937512,
+          5.6928129,
+          5.7286703
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 120000,
+        "median": 5.6937512
+      },
+      "fmars": {
+        "seconds": [
+          5.4930549,
+          5.5648332,
+          5.5091923
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 120000,
+        "median": 5.5091923
+      },
+      "generic": {
+        "seconds": [
+          3.6657377,
+          3.6712038,
+          3.6718732
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 120000,
+        "median": 3.6712038
+      },
+      "fixed": {
+        "seconds": [
+          3.5006899,
+          3.5096312,
+          3.5111859
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 120000,
+        "median": 3.5096312
+      }
+    },
+    "pspace": {
+      "pmars": {
+        "seconds": [
+          10.338431,
+          10.4970785,
+          10.6022669
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 11024,
+        "median": 10.4970785
+      },
+      "exmars": {
+        "seconds": [
+          4.7419525,
+          4.5009229,
+          4.5219726
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 11024,
+        "median": 4.5219726
+      },
+      "generic": {
+        "seconds": [
+          2.8585779,
+          2.8413104,
+          2.848758
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 11024,
+        "median": 2.848758
+      },
+      "fixed": {
+        "seconds": [
+          2.7134008,
+          2.7067844,
+          2.7181812
+        ],
+        "mismatches": [
+          0,
+          0,
+          0
+        ],
+        "rounds": 11024,
+        "median": 2.7134008
+      }
+    }
+  }
+}

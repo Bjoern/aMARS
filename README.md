@@ -60,7 +60,7 @@ For two warriors, the default binary includes a specialized 8,000-cell,
 specialize a different hill, run the following command. The new executable
 still accepts other sizes. Supply the hill options at runtime because
 compiling a specialization leaves CLI defaults unchanged. See the
-[fixed and runtime sizing benchmark](EXPERIMENTS.md#runtime-core-and-process-limits).
+[specialization measurements](benchmarks/hills/README.md#specialization).
 
 ~~~powershell
 py -3 build.py --core 80 --processes 80
@@ -129,27 +129,37 @@ for the comparison with C.
 
 ## Performance
 
-On an AMD Ryzen 9 5900X, aMARS ran **77.67% more rounds per second than
-optimized exMARS** in a simulation-only test. Both engines agreed on
-every round across all 1,711 pairings of 59 warriors on a 94nop hill.
+On Standard, aMARS ran **1.81x as many rounds per second as optimized
+exMARS**, 1.74x as many as fMARS and 3.96x as many as pMARS.
 
-| Comparison | Rounds per pass | Other simulator | aMARS | aMARS throughput gain |
-|---|---:|---:|---:|---:|
-| [Optimized exMARS](benchmarks/README.md#assembly-vs-optimized-exmars) | 171,100 | 272.768 s | 153.523 s | 77.67% |
-| [fMARS 0.0.207](benchmarks/README.md#fmars) with local DIV/MOD fix | 54,752 | 25.952 s | 15.253 s | 70.1% |
+The table shows median **seconds per pass** across three passes on one
+thread of a Ryzen 9 5900X. Lower times are better. The last column compares
+specialized aMARS throughput with optimized exMARS.
 
-The exMARS times total three passes of simulation only. The fMARS times
-are medians of three passes including core clearing, loading and scoring.
-Both tests excluded startup and Redcode assembly.
+| Workload | Rounds | pMARS | exMARS | fMARS | aMARS generic | aMARS fixed | vs exMARS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Nano | 173,950 | 1.094 | 0.428 | 0.598 | 0.326 | 0.330 | 1.30x |
+| Tiny | 120,000 | 13.030 | 5.694 | 5.509 | 3.671 | 3.510 | 1.62x |
+| Standard | 13,688 | 15.835 | 7.221 | 6.950 | 4.177 | 3.998 | 1.81x |
+| Eight processes | 13,688 | 3.345 | 1.434 | 1.085 | 0.862 | 0.820 | 1.75x |
+| P-space | 11,024 | 10.497 | 4.522 | n/a | 2.849 | 2.713 | 1.67x |
 
-aMARS and the corrected fMARS matched all 1,711 pair scores from
-[pMARS 0.9.6-dev](benchmarks/README.md#pmars). Unmodified fMARS differed on
-57 pairs. The locally patched pMARS reference took a median of 58.934 s
-on the same 54,752 rounds in a separate run with a different GCC version.
+Generic reads core size and process limit at runtime. Fixed compiles both
+into the duel loop. Both check the warriors once per match and support
+P-space. On Nano the generic loop was about 1% faster, a small difference
+relative to the variation between passes. The default executable already
+specializes 8,000 cells and 8,000 processes. For repeated Tiny runs, build
+with `py -3 build.py --core 800 --processes 800` and use
+`-s 800 -p 800 -c 8000 -l 20 -d 20` at runtime.
 
-See [benchmark methods and results](benchmarks/README.md) for the test
-setup and [optimization log](EXPERIMENTS.md) for the experiments behind
-the assembly interpreter.
+Every engine ran every pair with identical placements and starting orders.
+All pair scores matched pMARS. Timing includes clearing, loading, simulation
+and scoring. It excludes startup and Redcode assembly. The 8,000-cell tests
+sample four placements per pair. The eight-process test replays Standard
+warriors. fMARS 0.0.207 has a local DIV/MOD correction and lacks P-space.
+
+See [hill settings and results](benchmarks/hills/README.md),
+[other benchmarks](benchmarks/README.md) and the [optimization log](EXPERIMENTS.md).
 
 ## How it works
 
@@ -159,6 +169,11 @@ the assembly interpreter.
 * [handlers.py](handlers.py) generates assembly for modifiers and 128
   frequent encodings using a [recorded instruction profile](tuning/profile.json).
   Other supported instructions use the general assembly decoder.
+* Before a match, aMARS checks the warriors once for unsupported opcodes
+  and STP. It reuses that information for each fresh round. This preserves
+  P-space writes and avoids scanning the whole core at startup each round.
+  [Paired measurements](benchmarks/hills/README.md#per-match-opcode-checks)
+  cover all five workloads.
 * A round can end early if neither warrior can lose its remaining processes
   before timeout in a duel. When a queue head wraps, aMARS can also check whether any
   DAT, DIV or MOD remains. If none remain, no process can die. Only MOV.I

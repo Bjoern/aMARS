@@ -1,0 +1,135 @@
+{
+  "compiler": "gcc (x86_64-posix-seh-rev1, Built by MinGW-Builds project) 16.2.0",
+  "runs": {
+    "nano": [
+      {
+        "scan": 0.3451045,
+        "prepared": 0.3411244,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "scan": 0.349386799,
+        "prepared": 0.344684601,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "scan": 0.3530759,
+        "prepared": 0.348418699,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "scan": 0.3671033,
+        "prepared": 0.3627643,
+        "rounds": 173950,
+        "pairs": 1225
+      }
+    ],
+    "limited": [
+      {
+        "scan": 0.9484725,
+        "prepared": 0.9121442,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 0.916173499,
+        "prepared": 0.881833101,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 0.929891803,
+        "prepared": 0.892733697,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 0.902478398,
+        "prepared": 0.868068002,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "standard": [
+      {
+        "scan": 4.3802598,
+        "prepared": 4.343567,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 3.980167402,
+        "prepared": 3.954710598,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 4.0028815,
+        "prepared": 3.976268399,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "scan": 4.240751401,
+        "prepared": 4.2252902,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "pspace": [
+      {
+        "scan": 2.714594299,
+        "prepared": 2.675575501,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "scan": 2.748963898,
+        "prepared": 2.714033302,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "scan": 2.715129399,
+        "prepared": 2.672590602,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "scan": 2.744264201,
+        "prepared": 2.7060189,
+        "rounds": 11024,
+        "pairs": 1378
+      }
+    ],
+    "tiny": [
+      {
+        "scan": 3.7725895,
+        "prepared": 3.7352862,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "scan": 3.7161532,
+        "prepared": 3.679874201,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "scan": 3.7134298,
+        "prepared": 3.676000699,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "scan": 3.794087701,
+        "prepared": 3.779055099,
+        "rounds": 120000,
+        "pairs": 300
+      }
+    ]
+  }
+}

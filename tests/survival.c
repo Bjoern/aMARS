@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include "exhaust.h"
 #include "sim.h"
+#include "match.h"
 #include "insn.h"
 
 enum { C=DUEL_CORE, P=DUEL_PROCS, Q=2*P+1 };
@@ -16,7 +17,55 @@ static void check_queue(mars_t *m,int player,unsigned turns) {
     REQUIRE(w->head==m->queueMem+h && w->tail==m->queueMem+(h+1)%Q);
     REQUIRE(*w->head==m->coreMem+player);
 }
+/* A later match may replace the code, or a low-level client may edit
+   core directly. Neither may inherit a prior proof that STP was absent. */
+static void check_prepared(void) {
+    mars_t *m=calloc(1,sizeof *m);
+    REQUIRE(m);
+    m->nWarriors=2;
+    m->coresize=80;
+    m->processes=80;
+    m->cycles=4;
+    m->earlyExit=1;
+    m->maxWarriorLength=4;
+    REQUIRE(sim_alloc_bufs(m));
+    m->rounds=2;
+    m->fixedPosition=40;
+    for (unsigned i=0;i<2;++i) {
+        warrior_t *w=&m->warriors[i];
+        w->len=3;
+        w->have_pin=1;
+        w->pin=42;
+        for (unsigned j=0;j<w->len;++j)
+            w->code[j]=(insn_t){0,0,OP(EX_SPL,EX_mB,0,0)};
+    }
+    REQUIRE(mars_match(m)==MATCH_OK);
+    REQUIRE(!m->loadedOpcodeLimit);
+    REQUIRE(pspace_get(m->pspaces[0],1)==0);
+
+    /* Direct caller modifies a wrapped instruction after loading. */
+    field_t starts[]={79,39};
+    sim_clear_core(m);
+    sim_reset_pspaces(m);
+    for (unsigned i=0;i<2;++i)
+        REQUIRE(!sim_load_warrior(m,starts[i],m->warriors[i].code,3));
+    const insn_t store={7,1,OP(EX_STP,EX_mAB,1,1)};
+    m->coreMem[1]=store;
+    REQUIRE(sim_mw(m,starts,m->deaths)==2);
+    REQUIRE(pspace_get(m->pspacesOrigin[0],1)==7);
+
+    /* The only STP is in the second warrior and runs on its last turn.
+       Both warriors must see the write despite the early SPL tie. */
+    m->warriors[1].code[2]=store;
+    REQUIRE(mars_match(m)==MATCH_OK);
+    REQUIRE(!m->loadedOpcodeLimit);
+    for (unsigned i=0;i<2;++i)
+        REQUIRE(pspace_get(m->pspaces[i],1)==7);
+    sim_free_bufs(m);
+}
+
 int main(void) {
+    check_prepared();
     mars_t *m=calloc(1,sizeof *m);
     REQUIRE(m);
     m->nWarriors=2;

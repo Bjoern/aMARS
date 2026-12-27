@@ -154,6 +154,7 @@ int sim_alloc_bufs(mars_t* mars) {
     mars->pspaceSize = mars->coresize/16;
     if (mars->pspaceSize <= 0) mars->pspaceSize = 1;
 
+    mars->loadedOpcodeLimit = 0;
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
     mars->queueMem = (insn_t**)malloc(sizeof(insn_t*)*(mars->nWarriors * mars->processes + 1));
     mars->warTab = (w_t*)malloc(sizeof(w_t)*mars->nWarriors);

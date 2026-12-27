@@ -51,7 +51,7 @@ run(*flags,'-Dmain=cli_main','-c',src/'pmars.c','-o',out/'front.o')
 for tag,source in [('ex',src/'sim.c'),('asm',out/'sim.c')]:
     if args.sizes: source=out/'sim.c'
     extra=['-DRUNTIME_ONLY'] if args.sizes and tag=='asm' else []
-    if tag=='asm' or args.sizes: extra.append('-DAMARS_TRACE')
+    if tag=='asm' or args.sizes: extra.extend(['-DAMARS_TRACE','-DAMARS_PREPARED'])
     run(*flags,*extra,'-c',source,'-o',out/(tag+'.o'))
 syms=sp.check_output(['nm','-g','--defined-only',out/'asm.o'],text=True)
 rename=[line.split()[-1] for line in syms.splitlines() if line.split()[-2] in ('T','B','D','R')]
@@ -59,7 +59,7 @@ assert 'sim_mw' in rename
 (out/'rename.txt').write_text(''.join(f'{s} asm_{s}\n' for s in rename))
 run('objcopy',f'--redefine-syms={out}/rename.txt',out/'asm.o',out/'renamed.o')
 bench=Path('benchmarks/bench.c')
-run(*flags,bench,out/'front.o',src/'match.c',src/'pspace.c',out/'ex.o',out/'renamed.o','duel.S','runtime.S','melee.S','solo.S','-o',out/'bench.exe')
+run(*flags,'-DAMARS_PREPARED',bench,out/'front.o',src/'match.c',src/'pspace.c',out/'ex.o',out/'renamed.o','duel.S','runtime.S','melee.S','solo.S','-o',out/'bench.exe')
 for tag in ['ex','asm']:
     refs=sp.check_output(['nm','-u',out/(tag+'.o')],text=True).split()
     assert ('solo' in refs)==(args.sizes or tag=='asm')

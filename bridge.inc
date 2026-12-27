@@ -12,11 +12,17 @@
                        u32_t, u32_t, insn_t**, u32_t, u32_t*, u32_t, size_t);
     extern engine duel, runtime_duel, melee;
     if (coresize >= 2 && coresize <= 65535 && processes && mars->cycles > 0) {
-        unsigned i = 0;
-        /* Common case has no P-space. STP must run to completion even
-           after the winner is known, since later rounds observe writes. */
-        while (i < coresize && core[i].in < 8192) ++i;
         int early = SIM_EARLY;
+        unsigned i = 0;
+#ifdef AMARS_PREPARED
+        unsigned limit = mars->loadedOpcodeLimit;
+        if (limit && limit <= EX_STP + 1u) {
+            if (limit > EX_STP) early = 0;
+            i = coresize;
+        }
+#endif
+        /* Raw core edits and unknown encodings still require inspection. */
+        while (i < coresize && core[i].in < 8192) ++i;
         for (; i < coresize; ++i) {
             if (core[i].in >= 18*512) break;
             if (core[i].in >= 17*512) early = 0;

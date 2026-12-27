@@ -2,6 +2,11 @@
    branch predictor sees each warrior's stream separately.
    rcx = core end, rdx = queue end, r8 = warrior table, r9d = cycles (negative permits early ties).
    Returns -1 on tie or the id of the eliminated warrior. */
+/* Allow the hill benchmark to vary the two dimensions independently. */
+#ifdef RUNTIME_SIZE
+#define VARIABLE_CORE
+#define VARIABLE_PROCS
+#endif
 .intel_syntax noprefix
 /* After eight pushes, the stack arguments start at rsp+104.
    The caller supplies sizes per round. No writable global settings. */
@@ -15,14 +20,14 @@
 .equ core_bytes,160
 
 .macro load_core
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     mov ecx,[rsp+cells]
 #else
     mov ecx,DUEL_CORE
 #endif
 .endm
 .macro reduce_sum
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     mov edx,eax
     sub edx,[rsp+cells]
 #else
@@ -31,7 +36,7 @@
 #endif
 .endm
 .macro restore_difference
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     load_core
     lea edx,[rax+rcx]
 #else
@@ -39,14 +44,14 @@
 #endif
 .endm
 .macro wrap_ip
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     sub rbx,[rsp+core_bytes]
 #else
     sub rbx,(6*DUEL_CORE)
 #endif
 .endm
 .macro check_increment
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     load_core
     cmp word ptr [rdx],cx
 #else
@@ -105,7 +110,7 @@ duel:
     test ebp,ebp
     jns 1f
     neg ebp
-#if defined(RUNTIME_SIZE) || 2 * DUEL_PROCS >= DUEL_CORE
+#if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS) || 2 * DUEL_PROCS >= DUEL_CORE
     /* First try the last cell, usually outside the loaded warriors. */
     lea rax,[r12-6]
     mov [rsp+96],rax
@@ -127,12 +132,12 @@ duel:
    small-process hills a wrap can happen every few turns, so skip
    the scan unless its interval scales with the size of the core. */
 .macro check_survival head
-#if defined(RUNTIME_SIZE) || 2 * DUEL_PROCS >= DUEL_CORE
+#if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS) || 2 * DUEL_PROCS >= DUEL_CORE
     cmp dword ptr [rsp+88],0
     je .Lcontinue\@
     /* Recheck the last DAT, DIV or MOD. MOV.I may have replaced it,
        so only a fresh full scan can prove a tie. */
-#ifdef RUNTIME_SIZE
+#if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS)
     mov eax,[rsp+cells]
     inc eax
     shr eax,1
@@ -144,7 +149,7 @@ duel:
     sub eax,512
     cmp eax,13*512
     jae .Lcontinue\@
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     mov rdx,r12
     sub rdx,[rsp+core_bytes]
 #else
@@ -183,7 +188,7 @@ duel:
         check_survival \ptr
     .endif
 #endif
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_PROCS
     mov \ptr,[rsp+queue_start]
 #else
     sub \ptr,(8*(2*DUEL_PROCS+1))
@@ -196,7 +201,7 @@ duel:
 .macro address dst,base
     lea ecx,[rcx+rcx*2]
     lea \dst,[\base+rcx*2]
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     mov rcx,\dst
     sub rcx,[rsp+core_bytes]
 #else
@@ -209,7 +214,7 @@ duel:
 .macro decrement ptr,offset
     sub word ptr [\ptr+\offset],1
     jnc 1f
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_CORE
     load_core
     dec ecx
     mov word ptr [\ptr+\offset],cx
@@ -338,13 +343,13 @@ ready\id:
     add rbx,6
     cmp rbx,r12
     je 4f
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_PROCS
     cmp ebp,[rsp+limit]
 #else
     cmp ebp,DUEL_PROCS
 #endif
     jb 4f
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
     cmp [rsp+80+4*\n],ecx
 #else
@@ -409,7 +414,7 @@ split\n:
     jb 1f
     wrap_ip
 1:
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
     cmp [rsp+80+4*\n],ecx
 #else
@@ -423,7 +428,7 @@ split\n:
     advance \tail
     /* Both warriors have at most ebp turns left. Without STP, a
        guaranteed tie preserves all persistent state. */
-#ifdef RUNTIME_SIZE
+#ifdef VARIABLE_PROCS
     cmp ebp,[rsp+limit]
 #else
     cmp ebp,DUEL_PROCS
