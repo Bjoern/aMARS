@@ -14,7 +14,11 @@ def check_engines(path):
     if missing or forbidden:
         raise RuntimeError(f"{path} missing assembly {missing}, C interpreters present {forbidden}")
 
-check_engines(executable(core, processes)+EXE)
+cli = "./"+executable(core, processes)+EXE
+check_engines(cli)
+removed = subprocess.run([cli, "-E"], capture_output=True, text=True)
+if not removed.returncode or "unknown option 'E'" not in removed.stdout + removed.stderr:
+    raise RuntimeError("The CLI should reject the retired -E option")
 
 def check(asm, source):
     build("check", source, asm, core, processes)
@@ -28,7 +32,7 @@ for source in ["tests/check.c", "tests/schedules.c", "tests/trace.c"]:
     print(core, processes, a[-1].decode())
 build("survival", "tests/survival.c", True, core, processes, flags=[src/"match.c"])
 subprocess.run(["./survival"+EXE], check=True)
-subprocess.run([sys.executable,"tests/pmars_compat/run.py","./"+executable(core,processes)+EXE],check=True)
+subprocess.run([sys.executable,"tests/pmars_compat/run.py",cli],check=True)
 
 if (core, processes) == (8000, 8000):
     binding("library", core, processes)

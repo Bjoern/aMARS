@@ -1,0 +1,273 @@
+{
+  "current": "11a79d0",
+  "before": "082af61",
+  "fallback": "11a79d0 with the old C fallback and queue setup restored, retaining automatic handler selection",
+  "windows_compiler": "gcc (x86_64-posix-seh-rev1, Built by MinGW-Builds project) 16.2.0",
+  "linux_compiler": "Ubuntu GCC 13.2.0 under WSL",
+  "unstripped_bytes": {
+    "windows": {
+      "aMARS.exe": {
+        "before": 803872,
+        "fallback": 1514666,
+        "current": 1494016
+      },
+      "amars.dll": {
+        "before": 808510,
+        "fallback": 1519304,
+        "current": 1498654
+      },
+      "Mars.cp314-win_amd64.pyd": {
+        "before": 818196,
+        "fallback": 1527966,
+        "current": 1507828
+      },
+      "Mars.so": {
+        "before": 840097,
+        "fallback": 1550891,
+        "current": 1529729
+      }
+    },
+    "linux": {
+      "aMARS": {
+        "fallback": 3350448,
+        "current": 3338056
+      },
+      "libamars.so": {
+        "fallback": 3365024,
+        "current": 3348536
+      },
+      "Mars.cpython-312-x86_64-linux-gnu.so": {
+        "fallback": 3380312,
+        "current": 3359728
+      },
+      "Mars.so": {
+        "fallback": 3365704,
+        "current": 3345120
+      }
+    }
+  },
+  "windows_shared_loop_seconds": {
+    "nano": [
+      {
+        "fallback": 0.4255056,
+        "current": 0.4379213,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "fallback": 0.420729799,
+        "current": 0.429388401,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "fallback": 0.394284799,
+        "current": 0.39544,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "fallback": 0.400649201,
+        "current": 0.399675799,
+        "rounds": 173950,
+        "pairs": 1225
+      }
+    ],
+    "limited": [
+      {
+        "fallback": 1.3910949,
+        "current": 1.3922999,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 1.361025298,
+        "current": 1.366033501,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 1.332195001,
+        "current": 1.341434999,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 1.409424299,
+        "current": 1.4347237,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "standard": [
+      {
+        "fallback": 6.649425099,
+        "current": 6.728359501,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 6.383854999,
+        "current": 6.412451301,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 6.476052397,
+        "current": 6.414960002,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "fallback": 6.287155097,
+        "current": 6.242382903,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "pspace": [
+      {
+        "fallback": 4.532765099,
+        "current": 4.601334499,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "fallback": 4.4278583,
+        "current": 4.420836101,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "fallback": 4.391041097,
+        "current": 4.311295102,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "fallback": 4.860082,
+        "current": 4.831155201,
+        "rounds": 11024,
+        "pairs": 1378
+      }
+    ],
+    "tiny": [
+      {
+        "fallback": 5.681979,
+        "current": 5.6957418,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "fallback": 5.2741893,
+        "current": 5.2201432,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "fallback": 5.1810511,
+        "current": 5.1777333,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "fallback": 5.0386544,
+        "current": 4.990478301,
+        "rounds": 120000,
+        "pairs": 300
+      }
+    ]
+  },
+  "windows_separate_binary_seconds": {
+    "nano": [
+      {
+        "fallback": 0.4651187,
+        "current": 0.3970772
+      },
+      {
+        "current": 0.3995525,
+        "fallback": 0.3842665
+      },
+      {
+        "fallback": 0.3968606,
+        "current": 0.3944058
+      },
+      {
+        "current": 0.3840427,
+        "fallback": 0.395139
+      }
+    ],
+    "limited": [
+      {
+        "fallback": 1.4218356,
+        "current": 1.5878831
+      },
+      {
+        "current": 1.4367336,
+        "fallback": 1.5051766
+      },
+      {
+        "fallback": 1.3944564,
+        "current": 1.3507138
+      },
+      {
+        "current": 1.3665687,
+        "fallback": 1.4826485
+      }
+    ],
+    "standard": [
+      {
+        "fallback": 6.3280172,
+        "current": 5.9062242
+      },
+      {
+        "current": 5.7963067,
+        "fallback": 6.0939313
+      },
+      {
+        "fallback": 6.0475314,
+        "current": 5.886411
+      },
+      {
+        "current": 5.9102247,
+        "fallback": 6.0434893
+      }
+    ],
+    "pspace": [
+      {
+        "fallback": 4.0200975,
+        "current": 3.984803
+      },
+      {
+        "current": 4.1415253,
+        "fallback": 4.2291566
+      },
+      {
+        "fallback": 4.0850165,
+        "current": 4.0712309
+      },
+      {
+        "current": 4.092253,
+        "fallback": 3.979084
+      }
+    ],
+    "tiny": [
+      {
+        "fallback": 5.0168003,
+        "current": 4.9603072
+      },
+      {
+        "current": 5.0202084,
+        "fallback": 4.9931381
+      },
+      {
+        "fallback": 5.0873407,
+        "current": 5.0422731
+      },
+      {
+        "current": 5.2559963,
+        "fallback": 5.0948263
+      }
+    ]
+  }
+}

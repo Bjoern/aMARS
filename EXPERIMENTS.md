@@ -209,3 +209,39 @@ Raw callers get a full validation scan. Prepared matches validate warrior
 fields and modifiers during the existing opcode check. When a previous
 survivor count is too large for a field, the bridge reduces it modulo the
 core size before LDP can read it. Scoring still records the full count.
+
+### Measuring the fallback removal
+
+[Raw timings and unstripped sizes](benchmarks/data/fallback.json) compare
+11a79d0 with a reconstructed control. We restored the queue setup and
+C fallback from 082af61 while keeping the newer assembly, automatic handler
+selection and prepared warrior checks. Both ran the battles in assembly.
+The measurements preceded removal of the -E switch.
+
+Two Windows tests used the [five hills](benchmarks/hills/README.md) with
+startup excluded, four passes and alternating order. All pair scores
+matched the pMARS digests. The first test alternated per pair in one
+process, using hill-specific builds and identical assembly addresses.
+It also checked individual outcomes and final P-space. Other builds ran
+concurrently during part of this test. The second test alternated separate
+benchmark executables per pass with the default 8,000-cell, 8,000-process
+specialization.
+
+| Hill | Shared assembly, median throughput change | Separate executables, median throughput change |
+|---|---:|---:|
+| Nano | -1.15% | +1.76% |
+| Tiny | +0.51% | +0.18% |
+| Standard | +0.14% | +3.94% |
+| Eight processes | -0.53% | +4.00% |
+| P-space | +0.38% | +0.61% |
+
+Dividing total control time by total new time gave +0.10% and +1.60%
+respectively. Standard gained in all four separate runs. Other hills
+changed sign between runs. Code placement and timing noise could affect
+these results, so there is no clear general speedup from removing the
+fallback.
+
+The Windows CLI shrank from 1,514,666 to 1,494,016 bytes with the same
+handler sets. The Linux CLI shrank from 3,350,448 to 3,338,056 bytes.
+The older Windows CLI at 082af61 was 803,872 bytes. Adding expanded
+handlers and dispatch tables in the same update outweighed the savings.

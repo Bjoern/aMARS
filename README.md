@@ -60,8 +60,7 @@ the test suite. You can run battles directly from the executable.
 | `-c 80000` | Cycle limit per warrior. |
 | `-l 100` | Maximum warrior length. |
 | `-d 100` | Minimum starting separation. |
-| `-X` | Disable early ties and execute until elimination or timeout. |
-| `-E` | Enable safe early ties, the default. |
+| `-X` | Disable the default safe early ties and execute until elimination or timeout. |
 
 ## Core sizes and warrior counts
 

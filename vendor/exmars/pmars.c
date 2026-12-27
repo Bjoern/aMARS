@@ -2604,7 +2604,7 @@ void usage(void)
            "      -8: enforce ICWS'88 rules when assembling (pMARS -8)\n"
            "      -P: every placement in both starting orders (pMARS -P); without -r,\n"
            "          2*(coresize-2*minsep+1) rounds play each once\n"
-           "      -X: disable default safe early ties; preserve final core/queues\n      -E: enable safe early ties (default; compatibility option)\n");
+           "      -X: disable default safe early ties; preserve final core/queues\n");
 #if EXMARS_FIXED_CORESIZE || EXMARS_FIXED_PROCESSES || EXMARS_FIXED_CYCLES
     printf("compiled constants (0=dynamic): core=%u processes=%lu cycles=%lu\n",
            (unsigned)EXMARS_FIXED_CORESIZE, (unsigned long)EXMARS_FIXED_PROCESSES,
@@ -2667,7 +2667,6 @@ void readargs(int argc, char** argv, mars_t* mars) {
                     case 'k': break;
                     case 'b': break;
                     case 'm': mars->isMultiWarriorOutput = 1; break;
-                    case 'E': mars->earlyExit = 1; break;
                     case 'X': mars->earlyExit = 0; break;
                     case 'P': mars->permutate = 1; break;
                     case '8': mars->SWITCH_8 = 1; break;
