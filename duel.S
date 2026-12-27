@@ -21,6 +21,11 @@ duel:
     test ebp,ebp
     jns 1f
     neg ebp
+#if 2 * DUEL_PROCS >= DUEL_CORE
+    /* First try the last cell, usually outside the loaded warriors. */
+    lea rax,[r12-6]
+    mov [rsp+96],rax
+#endif
     mov dword ptr [rsp+88],1
 1:
     mov [rsp+72],r8
@@ -40,6 +45,13 @@ duel:
 #if 2 * DUEL_PROCS >= DUEL_CORE
     cmp dword ptr [rsp+88],0
     je .Lcontinue\@
+    /* Recheck the last DAT, DIV or MOD. MOV.I may have replaced it,
+       so only a fresh full scan can prove a tie. */
+    mov rdx,[rsp+96]
+    movzx eax,word ptr [rdx+4]
+    sub eax,512
+    cmp eax,13*512
+    jae .Lcontinue\@
     lea rdx,[r12-6*DUEL_CORE]
 .Lscan\@:
     /* Only MOV.I copies opcodes. If every cell is SPL through MUL,
@@ -47,12 +59,14 @@ duel:
     movzx eax,word ptr [rdx+4]
     sub eax,512
     cmp eax,13*512
-    jae .Lcontinue\@
+    jae .Lremember\@
     add rdx,6
     cmp rdx,r12
     jb .Lscan\@
     sub \head,8
     jmp tie
+.Lremember\@:
+    mov [rsp+96],rdx
 .Lcontinue\@:
 #endif
 .endm

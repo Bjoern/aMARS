@@ -57,6 +57,35 @@ See [every pair ranked by seconds saved](data/gains.csv). The 1.99%
 throughput gain is relative to the previous assembly version. The two
 experiments have separate baselines.
 
+## Rechecking the last cell
+
+Only 42 of the 259 slower pairs took longer in all three original passes.
+To isolate the scan cost, we switched scanning on and off in one executable
+over four shuffled passes of those pairs. We then repeated the experiment
+with scanning enabled, switching the new location cache on and off.
+Each comparison used the same placements and alternating block order as
+above. Negative changes mean less simulation time.
+
+| Group | Scan vs disabled | Cached vs original scan |
+|---|---:|---:|
+| All 259 | +0.041% | -0.043% |
+| 39 with at least 100,000 cell reads per 100 rounds | +0.466% | -0.343% |
+| Other 220 | -0.006% | -0.010% |
+
+The 39 pairs stood out in a separate untimed profile. In 37 of them,
+the scan never proved a tie. Rechecking the last known DAT, DIV or MOD
+reduced the group's elapsed time in each of the four passes. See the
+[259 individual results](data/rechecks.csv). Each percentage column
+compares elapsed time with its own control.
+
+Across the full hill, the cache reduced cell reads for these checks from
+167,937,252 to 113,947,014. Early tie counts and skipped turns matched
+for every pair. In one fresh pass, the current build took 52.978 s against
+53.998 s for aMARS before queue-wrap detection. The original 259 pairs
+gained 0.20% in pooled throughput, though 96 individually took longer.
+The 1.93% full-hill gain and the earlier 1.99% share the same baseline
+version. Neither measures the incremental benefit of the cache alone.
+
 ## Running the current comparison
 
 The harness compares the bundled C engine with the current assembly code.

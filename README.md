@@ -88,6 +88,13 @@ comparison improved 1,452 pairings and took longer on 259. The figures
 describe this machine and workload. See [measurements, pair scores and
 reproduction instructions](benchmarks/README.md).
 
+The current build remembers where the last scan found a DAT, DIV or MOD.
+Across all 1,711 pairs this reduced cell reads for early tie detection by
+**32.1%**. In a separate single pass, it ran **1.93% more rounds per second**
+than aMARS before queue-wrap detection. All 171,100 outcomes matched.
+The [follow-up measurements](benchmarks/README.md#rechecking-the-last-cell)
+isolate the cost of scanning for the 259 pairs that previously slowed down.
+
 A separate [fMARS comparison](benchmarks/README.md#fmars) used 54,752
 rounds per pass. aMARS took 15.253 s against 25.952 s for a locally
 corrected fMARS 0.0.207, a 70.1% throughput advantage. Unmodified fMARS disagreed with the reference
@@ -104,7 +111,8 @@ on 57 pairs.
 * A round can end early if neither warrior can lose its remaining processes
   before timeout. When a queue head wraps, aMARS can also check whether any
   DAT, DIV or MOD remains. If none remain, no process can die. Only MOV.I
-  can copy an opcode, so an absent opcode cannot reappear. This scan is
+  can copy an opcode, so an absent opcode cannot reappear. Before scanning
+  again, aMARS rechecks the last known DAT, DIV or MOD. The scan is
   disabled when twice the process limit is smaller than the core.
 
 ## Tests
