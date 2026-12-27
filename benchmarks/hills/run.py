@@ -73,14 +73,9 @@ def build():
     cc("-I",vendor,"driver.o","pspace.o",vendor/"sim.c","-o","exmars.exe")
     prepared=[] if args.historical else ["-DAMARS_PREPARED"]
     cc("-I",vendor,"-DEARLY=1",*prepared,"-c",here/"exhaust_adapter.c","-o","amars_driver.o")
-    marker="    w = &(warTab[nwar-1]);"
-    loop=(vendor/"sim_loop.inc").read_text()
-    assert loop.count(marker)==1
-    (out/"sim_loop.inc").write_text(loop.replace(marker,(root/"bridge.inc").read_text()+marker))
-    shutil.copyfile(vendor/"sim.c",out/"sim.c")
     # Use the same C object and a single assembly entry point for every
     # aMARS variant. Only the linked duel loop and dispatch tables vary.
-    cc("-I",vendor,*prepared,"-DRUNTIME_ONLY","-DREQUIRE_ASM","-c","sim.c","-o","sim.o")
+    cc("-I",vendor,*prepared,"-DRUNTIME_ONLY","-DAMARS_ASSEMBLY","-I",root,"-c",vendor/"sim.c","-o","sim.o")
     shutil.copyfile(root/"duel.S",out/"duel.S")
     (out/"tuning").mkdir(exist_ok=True)
     shutil.copyfile(root/"tuning/profile.json",out/"tuning/profile.json")
@@ -95,12 +90,14 @@ def build():
         finally:
             os.chdir(start)
         if not restricted:
+            cc("-c",root/"solo.S","-o","solo.o")
             cc("-c",root/"melee.S","-o","melee.o")
         for hill,(core,procs,_,_) in suites.items():
             for key,defines in variants.items():
                 if restricted!=(key=="no_pspace"): continue
                 cc("-Dduel=runtime_duel",f"-DDUEL_CORE={core}",f"-DDUEL_PROCS={procs}",
-                   *defines,"amars_driver.o","pspace.o","sim.o","duel.S","melee.o","-o",hill+"-"+key+".exe")
+                   *(["-DEXPANDED_HANDLERS"] if not args.historical and (core <= 800 or args.pspace) else []),
+                   *defines,"amars_driver.o","pspace.o","sim.o","duel.S","melee.o","solo.o","-o",hill+"-"+key+".exe")
 
 def binary(hill,name):
     return out/((hill+"-" if name in variants else "")+name+".exe")

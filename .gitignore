@@ -2,6 +2,7 @@ __pycache__/
 *.exe
 *.o
 /fast.inc
+/expanded.inc
 /ops.inc
 /sim.c
 /sim_loop.inc
@@ -16,3 +17,11 @@ __pycache__/
 /trace.inc
 /benchmarks/trace-run/
 /benchmarks/hill-run/
+# Linux build outputs
+/aMARS
+/aMARS-c*-p*
+/exMARS
+/check
+/survival
+/*-test
+/*.so

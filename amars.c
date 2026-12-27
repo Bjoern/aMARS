@@ -1,4 +1,4 @@
-/* Windows native API. The adapters share private type definitions within
+/* Native API. The adapters share private type definitions within
    this translation unit. Only the ex_* wrappers use the default instance. */
 #define AMARS_BUILD
 #include "amars.h"

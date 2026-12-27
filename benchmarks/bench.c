@@ -19,8 +19,8 @@ static int (*const engines[])(mars_t*,const field_t*,u32_t*)={sim_mw,asm_sim_mw}
 
 static void match(mars_t *m,int a,int b,int first,int blocks,FILE *out,int pass) {
     warrior_t *w[]={pool+a,pool+b};
-    unsigned limit=sim_opcode_limit(1,w[0]->code,w[0]->len);
-    limit=sim_opcode_limit(limit,w[1]->code,w[1]->len);
+    unsigned limit=sim_opcode_limit(1,w[0]->code,w[0]->len, m->coresize);
+    limit=sim_opcode_limit(limit,w[1]->code,w[1]->len, m->coresize);
     char results[R+1]={0};
     for(int k=0;k<blocks;k++){
         long long ticks[2]={0};

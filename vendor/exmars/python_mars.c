@@ -698,10 +698,10 @@ mars_results_str(MarsObject *self)
     PyObject *rStr, *pTempStr;
 
     if (mars->nWarriors == 2 && !mars->isMultiWarriorOutput) {
-        sprintf(str, "%ld %ld\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
+        sprintf(str, "%u %u\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
         rStr = PyUnicode_FromString(str);
 
-        sprintf(str, "%ld %ld\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
+        sprintf(str, "%u %u\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
         pTempStr = PyUnicode_FromString(str);
         PyUnicode_AppendAndDel(&rStr, pTempStr);
     } else {
@@ -710,11 +710,11 @@ mars_results_str(MarsObject *self)
         for (i=0; (u32_t)i<mars->nWarriors; i++) {
             int j;
             for (j=1; (u32_t)j<=mars->nWarriors; j++) {
-                sprintf(str, "%ld ", mars->results[i*(mars->nWarriors+1) + j]);
+                sprintf(str, "%u ", mars->results[i*(mars->nWarriors+1) + j]);
                 pTempStr = PyUnicode_FromString(str);
                 PyUnicode_AppendAndDel(&rStr, pTempStr);
             }
-            sprintf(str, "%ld\n", mars->results[i*(mars->nWarriors+1) + 0]);
+            sprintf(str, "%u\n", mars->results[i*(mars->nWarriors+1) + 0]);
 
             // *** THIS IS THE FIX ***
             // Was: pTempStr = PyUnicode_FromString(.str);

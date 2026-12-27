@@ -26,6 +26,9 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
     if (!sim_alloc_bufs(m)) exit(2);
     pspace_share(m->pspacesOrigin[0],m->pspacesOrigin[n-1]);
     for (unsigned r=0; r<count; ++r) {
+        /* Independent one-cell battles start with P-space zero. The
+           survivor count from a previous round would not fit a field. */
+        if (size == 1) sim_reset_pspaces(m);
         m->cycles=1+rnd(200);
         for (unsigned j=0; j<size; ++j) {
             insn_t *p=m->coreMem+j;
@@ -56,7 +59,7 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
 #ifdef AMARS_PREPARED
         /* The generated image is the entire initial warrior set here.
            Exercise the prepared path with shared PINs and pending STP. */
-        unsigned bound=sim_opcode_limit(1,m->coreMem,size);
+        unsigned bound=sim_opcode_limit(1,m->coreMem,size, size);
         int alive=sim_loaded_round(m,m->positions,m->deaths,bound);
         if (m->loadedOpcodeLimit) exit(6);
 #else
@@ -93,6 +96,7 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
 }
 
 int main(void) {
+    run(1,1,1,8067);
     run(13,2,2,200);
     run(16,1,2,200);
     run(97,7,2,8067);

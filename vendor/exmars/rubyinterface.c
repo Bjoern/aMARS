@@ -439,9 +439,9 @@ VALUE mars_results_str(VALUE self) {
     TypedData_Get_Struct(self, mars_t, &mars_type, mars);
 
     if (mars->nWarriors == 2 && !mars->isMultiWarriorOutput) {
-        sprintf(str, "%ld %ld\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
+        sprintf(str, "%u %u\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
         rStr = rb_str_new(str, strlen(str));
-        sprintf(str, "%ld %ld\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
+        sprintf(str, "%u %u\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
         rStr = rb_str_concat(rStr, rb_str_new(str, strlen(str)));
     } else {
         int i;
@@ -449,10 +449,10 @@ VALUE mars_results_str(VALUE self) {
         for (i=0; i<mars->nWarriors; i++) {
             int j;
             for (j=1; j<=mars->nWarriors; j++) {
-                sprintf(str, "%ld ", mars->results[i*(mars->nWarriors+1) + j]);
+                sprintf(str, "%u ", mars->results[i*(mars->nWarriors+1) + j]);
                 rStr = rb_str_concat(rStr, rb_str_new(str, strlen(str)));
             }
-            sprintf(str, "%ld\n", mars->results[i*(mars->nWarriors+1) + 0]);
+            sprintf(str, "%u\n", mars->results[i*(mars->nWarriors+1) + 0]);
             rStr = rb_str_concat(rStr, rb_str_new(str, strlen(str)));
         }
     }

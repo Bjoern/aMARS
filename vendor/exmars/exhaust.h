@@ -10,6 +10,7 @@
  */
 
 #include <setjmp.h>
+#include <stdint.h>
 #include <stdio.h>
 
 
@@ -60,8 +61,9 @@ enum {
 /* misc. integral types */
 typedef unsigned char u8_t;
 typedef unsigned short u16_t;
-typedef unsigned long u32_t;
-typedef long s32_t;
+/* Exactly 32 bits, also where long is 64 bits (Linux). */
+typedef uint32_t u32_t;
+typedef int32_t s32_t;
 
 /*  u16_t: coresize 0..65535
   u32_t: coresize 0..4294967295 */
@@ -118,8 +120,8 @@ typedef int ADDR_T;
 #define ISNEG(x) ((x)<0)
 
 typedef unsigned char FIELD_T;
-typedef unsigned long U32_T;        /* unsigned long (32 bits) */
-typedef long S32_T;
+typedef uint32_t U32_T;
+typedef int32_t S32_T;
 
 typedef enum RType {
     RTEXT, RSTACK, RLABEL
@@ -181,7 +183,7 @@ typedef struct mem_struct {
 
 /* Warrior structure */
 typedef struct warrior_struct {
-    long    pSpaceIDNumber;
+    int32_t pSpaceIDNumber;
     ADDR_T *taskHead, *taskTail;
     int     tasks;
     ADDR_T  lastResult;
@@ -267,7 +269,7 @@ typedef struct mars_st {
     int evalerr;
 
     /* registers */
-    long regAr[26];
+    int32_t regAr[26];
     /* kludge to implement several precedence levels */
     char saveOper;
     

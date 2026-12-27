@@ -167,7 +167,7 @@ const char   *swname[] = {"ASSERT", ""};
    function prototypes
    *********************************************************************** */
 int parse_param(int argc, char *argv[]);
-int eval_expr(mars_t* mars, char *expr, long *result);
+int eval_expr(mars_t* mars, char *expr, int32_t *result);
 int assemble(char *fName, int aWarrior);
 void disasm(mars_t* mars, mem_struct * cells, ADDR_T n, ADDR_T offset);
 void simulator1(void);
@@ -198,7 +198,7 @@ static void errprn(mars_t* mars, errType code, line_st* aline, const char* arg);
 
 /* ***************** conforming local prototypes ******************** */
 static int trav2(mars_t* mars, char* buffer, char* dest, int wdecl);
-static int normalize(mars_t* mars, long);
+static int normalize(mars_t* mars, int32_t);
 static int blkfor(mars_t* mars, char *, char *);
 static int equtbl(mars_t* mars, char *);
 static int equsub(mars_t* mars, char *, char *, int, ref_st *);
@@ -465,7 +465,7 @@ typedef struct {
     int error;
 } expr_parser;
 
-static long expression(expr_parser *, int);
+static int32_t expression(expr_parser *, int);
 
 static void spaces(expr_parser *p)
 {
@@ -482,10 +482,10 @@ static int enter(expr_parser *p)
     return 1;
 }
 
-static long number(expr_parser *p, int negative)
+static int32_t number(expr_parser *p, int negative)
 {
-    unsigned long value = 0;
-    unsigned long limit = (unsigned long)LONG_MAX + (negative ? 1UL : 0UL);
+    uint32_t value = 0;
+    uint32_t limit = (uint32_t)INT32_MAX + (negative ? 1UL : 0UL);
     while (isdigit((unsigned char)*p->cur)) {
         unsigned int digit = (unsigned int)(*p->cur++ - '0');
         if (value > (limit - digit) / 10UL) {
@@ -494,13 +494,13 @@ static long number(expr_parser *p, int negative)
         }
         value = value * 10UL + digit;
     }
-    if (negative && value == (unsigned long)LONG_MAX + 1UL) return LONG_MIN;
-    return negative ? -(long)value : (long)value;
+    if (negative && value == (uint32_t)INT32_MAX + 1UL) return INT32_MIN;
+    return negative ? -(int32_t)value : (int32_t)value;
 }
 
-static long primary(expr_parser *p)
+static int32_t primary(expr_parser *p)
 {
-    long value = 0;
+    int32_t value = 0;
     int ch, reg;
     if (!enter(p)) return 0;
     spaces(p);
@@ -519,7 +519,7 @@ static long primary(expr_parser *p)
         else {
             value = primary(p);
             if (ch == '-') {
-                if (value == LONG_MIN) p->error = BAD_EXPR;
+                if (value == INT32_MIN) p->error = BAD_EXPR;
                 else value = -value;
             } else if (ch == '!') value = !value;
         }
@@ -564,22 +564,22 @@ static int read_operator(expr_parser *p, int *width, int *precedence)
     }
 }
 
-static long arithmetic(expr_parser *p, long x, long y, int op)
+static int32_t arithmetic(expr_parser *p, int32_t x, int32_t y, int op)
 {
     switch (op) {
     case '+':
-        if ((y > 0 && x > LONG_MAX - y) || (y < 0 && x < LONG_MIN - y)) break;
+        if ((y > 0 && x > INT32_MAX - y) || (y < 0 && x < INT32_MIN - y)) break;
         return x + y;
     case '-':
-        if ((y < 0 && x > LONG_MAX + y) || (y > 0 && x < LONG_MIN + y)) break;
+        if ((y < 0 && x > INT32_MAX + y) || (y > 0 && x < INT32_MIN + y)) break;
         return x - y;
     case '*':
-        if (x > 0 ? (y > 0 ? x > LONG_MAX / y : y < LONG_MIN / x) :
-            (x < 0 && (y > 0 ? x < LONG_MIN / y : y < 0 && x < LONG_MAX / y))) break;
+        if (x > 0 ? (y > 0 ? x > INT32_MAX / y : y < INT32_MIN / x) :
+            (x < 0 && (y > 0 ? x < INT32_MIN / y : y < 0 && x < INT32_MAX / y))) break;
         return x * y;
     case '/': case '%':
         if (!y) { p->error = DIV_ZERO; return 0; }
-        if (x == LONG_MIN && y == -1) break;
+        if (x == INT32_MIN && y == -1) break;
         return op == '/' ? x / y : x % y;
     case AND: return x && y;
     case OR: return x || y;
@@ -594,14 +594,14 @@ static long arithmetic(expr_parser *p, long x, long y, int op)
     return 0;
 }
 
-static long expression(expr_parser *p, int minimum)
+static int32_t expression(expr_parser *p, int minimum)
 {
-    long left;
+    int32_t left;
     int op, width, precedence;
     if (!enter(p)) return 0;
     left = primary(p);
     while (!p->error) {
-        long right;
+        int32_t right;
         spaces(p);
         op = read_operator(p, &width, &precedence);
         if (!op || precedence < minimum) break;
@@ -626,10 +626,10 @@ reset_regs(mars_t* mars)
 
 /*--------------------*/
 int
-eval_expr(mars_t* mars, char* expr, long* result)
+eval_expr(mars_t* mars, char* expr, int32_t* result)
 {
     expr_parser p;
-    long saved[26];
+    int32_t saved[26];
     int i;
     p.mars = mars; p.cur = expr; p.depth = 0; p.steps = 0; p.error = OK_EXPR;
     for (i = 0; i < 26; ++i) saved[i] = mars->regAr[i];
@@ -1272,7 +1272,7 @@ errprn(mars_t* mars, errType code, line_st* aline, const char* arg)
         break;
     case MLCERR:
         cleanmem(mars);                        /* refresh memory for fprintf and system */
-        fprintf(stderr, notEnoughMemErr);
+        fputs(notEnoughMemErr, stderr);
         strcpy(mars->errmsg, "out of memory while assembling");
         parse_abort(mars, PARSE_ABORT_MEMORY);
         break;
@@ -1316,7 +1316,7 @@ errprn(mars_t* mars, errType code, line_st* aline, const char* arg)
     }
 
     if (mars->ierr >= ERRMAX) {
-        sprintf(mars->outs, tooManyMsgErr);
+        snprintf(mars->outs, sizeof mars->outs, "%s", tooManyMsgErr);
         textout(mars->outs);
         snprintf(mars->errmsg, sizeof mars->errmsg, "too many errors or warnings (%d); the last one: %.180s", ERRMAX, abuf);
         parse_abort(mars, PARSE_ABORT_ERRORS);
@@ -1799,13 +1799,11 @@ dfashell(mars_t* mars, char* expr, mem_struct* cell)
 /* ******************************************************************* */
 
 static int
-normalize(mars_t* mars, long value)
+normalize(mars_t* mars, int32_t value)
 {
-    while (value >= (long) mars->coresize)
-        value -= (long) mars->coresize;
-    while (value < 0)
-        value += (long) mars->coresize;
-    return ((int) value);
+    int32_t size = (int32_t)mars->coresize;
+    int32_t rem = value % size;
+    return rem < 0 ? rem + size : rem;
 }
 
 
@@ -1827,7 +1825,7 @@ blkfor(mars_t* mars, char* expr, char* dest)
 {
     int myEvalerr;
     line_st *cline;
-    long    result;
+    int32_t result;
     ref_st *atbl, *ptbl;
     grp_st *forSymGr;
 
@@ -2007,7 +2005,7 @@ static int trav2(mars_t* mars, char* buffer, char* dest, int wdecl)
             get_token(buffer, &idx, mars->token);
             to_upper(mars->token);
             if (strcmp(mars->token, "ASSERT") == 0) {
-                long    result;
+                int32_t result;
 
                 trav2(mars, (char *) buffer + idx, dest, SVAL);
 
@@ -2283,13 +2281,13 @@ int globalswitch_warrior(mars_t* mars, warrior_struct* w, char* str, uShrt idx, 
 void encode_warrior(mars_t* mars, warrior_struct* w, uShrt sspnt)
 {
     int evalerrA, evalerrB;
-    long    resultA, resultB;
+    int32_t resultA, resultB;
     mem_struct *base;
 
 /*  if (line <= MAXINSTR) { */
 
     if (mars->line > (uShrt) mars->maxWarriorLength) {
-        sprintf(mars->buf, "%ld", mars->line - mars->maxWarriorLength);
+        sprintf(mars->buf, "%d", (int)(mars->line - mars->maxWarriorLength));
         errprn(mars, LINERR, (line_st *) NULL, mars->buf);
     }
     w->instLen = mars->line;
@@ -2622,14 +2620,14 @@ void output_results(mars_t* mars)
     unsigned int j;
 
     if (mars->nWarriors == 2 && !mars->isMultiWarriorOutput) {
-        printf("%ld %ld\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
-        printf("%ld %ld\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
+        printf("%u %u\n", mars->results[0*(mars->nWarriors+1) + 1], mars->results[0*(mars->nWarriors+1) + 2]);
+        printf("%u %u\n", mars->results[1*(mars->nWarriors+1) + 1], mars->results[1*(mars->nWarriors+1) + 2]);
     } else {
         for (i=0; i<mars->nWarriors; i++) {
             for (j=1; j<=mars->nWarriors; j++) {
-                printf("%ld ", mars->results[i*(mars->nWarriors+1) + j]);
+                printf("%u ", mars->results[i*(mars->nWarriors+1) + j]);
             }
-            printf("%ld\n", mars->results[i*(mars->nWarriors+1) + 0]);
+            printf("%u\n", mars->results[i*(mars->nWarriors+1) + 0]);
         }
     }
 }

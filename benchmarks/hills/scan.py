@@ -22,17 +22,17 @@ for hill, core, procs in (("nano", 80, 80), ("tiny", 800, 800),
     work = out / "scan" / hill
     work.mkdir(parents=True, exist_ok=True)
     # The last generator pass produced the restricted dispatch tables.
-    for name in ("sim.c", "duel.S", "fast.inc", "ops.inc", "trace.inc",
+    for name in ("solo.o", "duel.S", "fast.inc", "ops.inc", "trace.inc",
                  "driver.o", "melee.o", "pspace.o"):
         shutil.copyfile(base / name, work / name)
-    loop = (base / "sim_loop.inc").read_text()
-    marker = "unsigned i = 0;"
+    loop = (out.parents[1] / "bridge.inc").read_text()
+    marker = "unsigned limit = 0;"
     assert loop.count(marker) == 1
-    (work / "sim_loop.inc").write_text(loop.replace(marker, "unsigned i = coresize;"))
+    (work / "bridge.inc").write_text(loop.replace(marker, "unsigned limit = 1;"))
     sp.run(["gcc", "-O3", "-std=gnu17", "-fomit-frame-pointer", "-fno-strict-aliasing",
-            "-I", vendor, "-DRUNTIME_ONLY", "-DREQUIRE_ASM", "-Dduel=runtime_duel",
+            "-I", vendor, "-DRUNTIME_ONLY", "-DAMARS_ASSEMBLY", "-I.", "-Dduel=runtime_duel",
             f"-DDUEL_CORE={core}", f"-DDUEL_PROCS={procs}", "driver.o", "pspace.o",
-            "sim.c", "duel.S", "melee.o", "-o", "verified.exe"], cwd=work, check=True)
+            vendor / "sim.c", "duel.S", "melee.o", "solo.o", "-o", "verified.exe"], cwd=work, check=True)
     builds = {"fixed": base / f"{hill}-fixed.exe", "verified": work / "verified.exe"}
     assert hashlib.sha256(builds["fixed"].read_bytes()).hexdigest() == data["hashes"][builds["fixed"].name]
     times = results[hill] = {key: [] for key in builds}

@@ -3,7 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <time.h>
+#endif
 typedef struct {
   unsigned op, mod, am, a, bm, b;
 } bench_cell;
@@ -28,8 +32,10 @@ static unsigned bench_position(unsigned round) {
   return bc == 80 ? bd + k % 71 : standard[k % 4];
 }
 static void read_input(int argc, char **argv) {
+#ifdef _WIN32
   if (!SetThreadAffinityMask(GetCurrentThread(), 64))
     exit(11);
+#endif
   if (argc != 3)
     exit(2);
   FILE *f = fopen(argv[1], "r");
@@ -61,10 +67,16 @@ static void read_input(int argc, char **argv) {
   fclose(f);
 }
 static double now(void) {
+#ifdef _WIN32
   LARGE_INTEGER t, f;
   QueryPerformanceFrequency(&f);
   QueryPerformanceCounter(&t);
   return (double)t.QuadPart / f.QuadPart;
+#else
+  struct timespec t;
+  if (clock_gettime(CLOCK_MONOTONIC, &t)) exit(11);
+  return t.tv_sec + 1e-9 * t.tv_nsec;
+#endif
 }
 static void output(double elapsed, unsigned pairs) {
   printf("{\"seconds\":%.9f,\"rounds\":%u,\"scores\":[", elapsed, pairs * br);

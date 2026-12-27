@@ -109,7 +109,7 @@ def handler(op, mod):
 
 def generate():
     labels = {}
-    out = [r".macro handlers n", '.section .rdata,"dr"', ".balign 8", r"ops\n:"]
+    out = [r".macro handlers n", 'tables', ".balign 8", r"ops\n:"]
     for op in ops:
         row = []
         for mod in range(7):
@@ -138,10 +138,38 @@ def specialize(labels):
     counts = json.loads(Path("tuning/profile.json").read_text())
     hot = {int(i) for i in sorted(counts, key=counts.get, reverse=True)[:128]}
     trace_dispatch(labels,hot)
+    emit_fast(hot, labels, "fast.inc", lambda i: i)
+    # Cover every MOV.I mode pair. DAT and SPL ignore
+    # their modifier. Preserve both pre/post side effects, but coalesce
+    # modes for operands whose values and addresses are discarded.
+    def key(i):
+        op, mod, a, b = i >> 9, (i >> 6) & 7, i & 7, (i >> 3) & 7
+        if mod == 7:
+            return i
+        if op in (0, 1):
+            if op == 0 and a not in (3, 4, 6, 7):
+                a = 0
+            if b not in (3, 4, 6, 7):
+                b = 0
+            return (op << 9) | (b << 3) | a
+        if op == 3 and mod in (5, 6):  # DJN.X and DJN.I act like DJN.F
+            return (op << 9) | (i & 63)
+        return i
+
+    hot.update(range(64))  # DAT
+    hot.update(range(512, 576))  # SPL
+    hot.update(range(1408, 1472))  # MOV.I
+    hot.update(range(1536, 1600))  # DJN.F
+    hot = {key(i) for i in hot}
+
+    emit_fast(hot, labels, "expanded.inc", key)
+
+
+def emit_fast(hot, labels, filename, key):
     args = r" \n,\other,\otherhead,\tail"
-    out = [r".macro fast n,other,otherhead,tail", '.section .rdata,"dr"', ".balign 64",r"fasttable\n:"]
+    out = [r".macro fast n,other,otherhead,tail", 'tables', ".balign 64",r"fasttable\n:"]
     for i in range(len(ops) << 9):
-        name = f"hot{i}_" if i in hot else "decode"
+        name = f"hot{key(i)}_" if key(i) in hot else "decode"
         out.append("  .quad "+name+suffix)
     out.append(".text")
     for i in sorted(hot):
@@ -210,14 +238,14 @@ def specialize(labels):
             target = simple[name] if name in simple else labels[handler(name,mod)]
             out.append("jmp "+target+suffix)
     out.append(".endm")
-    Path("fast.inc").write_text("\n".join(out)+"\n")
+    Path(filename).write_text("\n".join(out)+"\n")
 
 
 def trace_dispatch(labels,hot):
     """Emit one decoder per mode pair, sharing identical bodies. Frequently
     executed encodings jump straight to their handler after resolution."""
     bodies = {}
-    out = ['.section .rdata,"dr"', '.balign 64', 'trace_table:']
+    out = ['tables', '.balign 64', 'trace_table:']
     for i in range(len(ops)<<9):
         op, mod = ops[i>>9], (i>>6)&7
         if mod==7:

@@ -1,0 +1,135 @@
+{
+  "compiler": "gcc (x86_64-posix-seh-rev1, Built by MinGW-Builds project) 16.2.0",
+  "runs": {
+    "nano": [
+      {
+        "compact": 0.341726599,
+        "expanded": 0.280924,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.3262318,
+        "expanded": 0.2664471,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.3597935,
+        "expanded": 0.2959582,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.357475598,
+        "expanded": 0.298680002,
+        "rounds": 173950,
+        "pairs": 1225
+      }
+    ],
+    "limited": [
+      {
+        "compact": 0.959176901,
+        "expanded": 0.968660999,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.929965999,
+        "expanded": 0.934052,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.959377698,
+        "expanded": 0.965971803,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.951776399,
+        "expanded": 0.9565925,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "standard": [
+      {
+        "compact": 4.3964851,
+        "expanded": 4.4116684,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 4.643918799,
+        "expanded": 4.703429102,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 4.458134998,
+        "expanded": 4.465813802,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 4.494003597,
+        "expanded": 4.525907004,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "pspace": [
+      {
+        "compact": 3.197563701,
+        "expanded": 3.092285101,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 3.560231398,
+        "expanded": 3.450352301,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 3.427776598,
+        "expanded": 3.3059098,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 3.441733197,
+        "expanded": 3.331824301,
+        "rounds": 11024,
+        "pairs": 1378
+      }
+    ],
+    "tiny": [
+      {
+        "compact": 4.7380872,
+        "expanded": 4.2802914,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 4.7216475,
+        "expanded": 4.3087539,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 4.715369001,
+        "expanded": 4.2955488,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 4.7376044,
+        "expanded": 4.3281771,
+        "rounds": 120000,
+        "pairs": 300
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Calling aMARS from other programs
 
-Use the interface your application already uses. The Windows x64 builds
+Use the interface your application already uses. The x86-64 Windows and Linux builds
 reuse the [exMARS](https://github.com/Bjoern/exMARS/tree/e3c7ced4ef480bdf0ff3da992f62a877c34cd079)
 assembler, match loop and binding sources. All three builds include both
 the specialized duel and runtime-sized assembly. Add the same optional
@@ -16,6 +16,18 @@ gcc examples/contexts.c -L. -lamars -o contexts.exe
 
 This builds `amars.dll` and `libamars.dll.a`. Python is only needed to
 build the DLL. The [public header](amars.h) supports C and C++.
+
+On Linux, build and run the same example with GCC and Python 3.
+
+~~~sh
+python3 build.py --library
+gcc examples/contexts.c -L. -lamars -Wl,-rpath,'$ORIGIN' -o contexts
+./contexts
+~~~
+
+`libamars.so` exports the public functions in [amars.h](amars.h).
+Clients use the native Linux calling convention. Internally, GCC uses
+`ms_abi` only at the boundary with the shared x86-64 assembly code.
 
 ## Independent contexts
 
@@ -97,15 +109,17 @@ All `ex_*` functions share one default instance. `ex_configure` and
 can keep running during either operation. Python callers can create
 separate `Mars` objects. Avoid simultaneous calls on one object.
 
-Low-level C clients can also link the symbols in [exmars.def](exmars.def),
+On Windows, low-level C clients can also link the symbols in [exmars.def](exmars.def),
 including `mars_match` and `sim_mw`. Use matching headers from
 [vendor/exmars](vendor/exmars). The layout of `mars_t` can change with
 upstream revisions. Recompile clients using a different layout.
 
 ## Python and Ruby
 
-Use a matching x64 CPython installation with headers and an import library,
-or Windows RubyInstaller with development headers. Build the module for
+Use CPython or Ruby with matching development headers. On Linux,
+use `python3` in place of `py -3` and install the development packages
+for the selected interpreter. On Windows, CPython also needs an import
+library and RubyInstaller needs the development kit. Build the module for
 the interpreter you run. Put the output directory first on `PYTHONPATH`
 or the Ruby load path, together with the generated Warrior helper file.
 Use only one implementation of the module named `Mars` per process.
@@ -136,7 +150,10 @@ run with the 94top50 and psptop50 corpora against the C reference.
 
 ## Checking a build
 
-After building the DLL, run both C tests from the repository root.
+The default `test.py` run builds the library and runs both C tests on
+Windows and Linux. Linux additionally checks public exports, unwind ranges,
+stack permissions and text relocations with GNU binutils. To run the C
+tests manually on Windows, build the DLL and use these commands.
 
 ~~~powershell
 gcc tests/native.c -L. -lamars -o native-test.exe
@@ -146,9 +163,10 @@ gcc tests/contexts.c -L. -lamars -o context-test.exe
 ~~~
 
 With an adjacent exMARS checkout, run the original binding tests against
-the modules built here. Build the default CLI first to provide `exMARS.exe`.
+the modules built here. Build the C reference first to provide `exMARS.exe`.
 
 ~~~powershell
+py -3.14 build.py --reference
 py -3.14 ../../exMARS/tests/python_bindings/run.py . --exmars ./exMARS.exe
 ruby -I. ../../exMARS/tests/ruby_bindings/run.rb ./exMARS.exe
 ~~~

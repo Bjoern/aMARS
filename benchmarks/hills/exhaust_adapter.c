@@ -2,6 +2,9 @@
 #include "exhaust.h"
 #include "insn.h"
 #include "sim.h"
+#ifdef COMPARE_HANDLERS
+int use_expanded;
+#endif
 static insn_t code[64][100];
 int main(int argc, char **argv) {
   read_input(argc, argv);
@@ -52,9 +55,14 @@ int main(int argc, char **argv) {
 #endif
 #ifdef AMARS_PREPARED
         unsigned limit = 0;
-        if (prepared) {
-          limit = sim_opcode_limit(1, code[i], input[i].len);
-          limit = sim_opcode_limit(limit, code[j], input[j].len);
+#ifdef COMPARE_HANDLERS
+        use_expanded = prepared;
+#else
+        if (prepared)
+#endif
+        {
+          limit = sim_opcode_limit(1, code[i], input[i].len, bc);
+          limit = sim_opcode_limit(limit, code[j], input[j].len, bc);
         }
 #endif
         for (unsigned r = 0; r < br; r++) {

@@ -2,7 +2,9 @@
 #ifndef AMARS_H
 #define AMARS_H
 #include <stdint.h>
-#ifdef AMARS_BUILD
+#ifndef _WIN32
+#define AMARS_API __attribute__((visibility("default")))
+#elif defined(AMARS_BUILD)
 #define AMARS_API __declspec(dllexport)
 #else
 #define AMARS_API __declspec(dllimport)

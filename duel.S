@@ -1,4 +1,5 @@
-/* Windows x64, GNU as. Two independent fetch/dispatch sites so the
+/* x86-64, GNU as. Uses the Windows x64 calling convention everywhere
+   (C callers declare these functions with ms_abi). Two independent fetch/dispatch sites so the
    branch predictor sees each warrior's stream separately.
    rcx = core end, rdx = queue end, r8 = warrior table, r9d = cycles (negative permits early ties).
    Returns -1 on tie or the id of the eliminated warrior. */
@@ -8,6 +9,79 @@
 #define VARIABLE_PROCS
 #endif
 .intel_syntax noprefix
+/* Object format differences: PE unwinds with SEH, ELF with CFI. */
+#ifndef DUEL_PLATFORM
+#define DUEL_PLATFORM
+.macro tables
+#ifdef _WIN32
+    .section .rdata,"dr"
+#else
+    /* Absolute jump tables need relocating in PIE and shared objects. */
+    .section .data.rel.ro,"aw"
+#endif
+.endm
+.macro func_begin name
+    .global \name
+#ifdef _WIN32
+    .seh_proc \name
+#else
+    .hidden \name
+    .type \name,@function
+    .cfi_startproc
+#endif
+\name:
+.endm
+.macro save reg
+    push \reg
+#ifdef _WIN32
+    .seh_pushreg \reg
+#else
+    .cfi_adjust_cfa_offset 8
+    .cfi_rel_offset \reg,0
+#endif
+.endm
+/* All cold branches run with the full frame. Keep one ELF unwind
+   record for those fragments and a separate one for the main body. */
+.macro cold
+#ifdef _WIN32
+    .text 1
+#else
+    .section .text.unlikely,"ax",@progbits
+#endif
+.endm
+.macro begin_cold name
+#ifndef _WIN32
+    cold
+    .type \name\().cold,@function
+\name\().cold:
+    .cfi_startproc
+    .cfi_def_cfa rsp,72
+    .set saved_slot,-16
+    .irp r,rbx,rbp,rdi,rsi,r12,r13,r14,r15
+        .cfi_offset \r,saved_slot
+        .set saved_slot,saved_slot-8
+    .endr
+    .text
+#endif
+.endm
+.macro func_end name
+#ifdef _WIN32
+    cold
+    .seh_endproc
+#else
+    .cfi_endproc
+    .size \name,.-\name
+    cold
+    .cfi_endproc
+    .size \name\().cold,.-\name\().cold
+#endif
+    .text
+.endm
+#ifndef _WIN32
+.section .note.GNU-stack,"",@progbits
+.text
+#endif
+#endif
 /* After eight pushes, the stack arguments start at rsp+104.
    The caller supplies sizes per round. No writable global settings. */
 .equ spaces,104
@@ -89,14 +163,14 @@
     .endif
 .endm
 .text
-.global duel
-.seh_proc duel
-duel:
+begin_cold duel
+func_begin duel
 .irp reg,rbx,rbp,rdi,rsi,r12,r13,r14,r15
-    push \reg
-    .seh_pushreg \reg
+    save \reg
 .endr
+#ifdef _WIN32
     .seh_endprologue
+#endif
     mov r12,rcx
     mov r13,rdx
     mov ebp,r9d
@@ -178,7 +252,7 @@ duel:
     cmp \ptr,r13
     je .Lwrap\@
 .Lresume\@:
-    .text 1
+    cold
 .Lwrap\@:
 #if !defined(MULTI) && !defined(SOLO)
     .ifc \ptr,r14
@@ -234,7 +308,7 @@ duel:
 .Lpdafter\@:
     mov word ptr [\ptr+\offset],cx
     address \ptr,\ptr
-    .text 1
+    cold
 .Lpdwrap\@:
 #ifdef VARIABLE_CORE
     load_core
@@ -249,7 +323,7 @@ duel:
 .macro operand id,dst,val
     lea rdx,[rip+table\id]
     jmp [rdx+rcx*8]
-.section .rdata,"dr"
+tables
 .balign 8
 table\id:
     .quad direct\id,imm\id,bi\id,bpre\id,bpost\id,ai\id,apre\id,apost\id
@@ -332,7 +406,7 @@ ready\id:
     check_increment
     je .Lreset\@
 .Lafter\@:
-    .text 1
+    cold
 .Lreset\@:
     mov word ptr [rdx],0
     jmp .Lafter\@
@@ -349,7 +423,7 @@ ready\id:
     je .Lpireset\@
 .Lpiafter\@:
     mov word ptr [rdx],ax
-    .text 1
+    cold
 .Lpireset\@:
     xor eax,eax
     jmp .Lpiafter\@
@@ -527,7 +601,11 @@ copy\n:
 #ifdef MULTI
 #include "scheduler.inc"
 #else
+#ifdef EXPANDED_HANDLERS
+.include "expanded.inc"
+#else
 .include "fast.inc"
+#endif
 warrior 0,1,rdi,r15
 warrior 1,0,r14,rsi
 tie:
@@ -546,8 +624,10 @@ finish:
 #endif
 .irp reg,r15,r14,r13,r12,rsi,rdi,rbp,rbx
     pop \reg
+#ifndef _WIN32
+    .cfi_restore \reg
+    .cfi_adjust_cfa_offset -8
+#endif
 .endr
     ret
-.text 1
-.seh_endproc
-.text 0
+func_end duel

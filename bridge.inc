@@ -1,56 +1,101 @@
-#if !SIM_TRACE
-    /* Windows x64. Keep the stack argument order in sync with duel.S. */
-    #include <stddef.h>
-    _Static_assert(sizeof(insn_t)==6 && offsetof(insn_t,in)==4 &&
-                   offsetof(insn_t,a)==0 && offsetof(insn_t,b)==2 &&
-                   sizeof(w_t)==48 && offsetof(w_t,tail)==0 &&
-                   offsetof(w_t,head)==8 && offsetof(w_t,nprocs)==16 &&
-                   offsetof(w_t,succ)==24 && offsetof(w_t,pred)==32 &&
-                   offsetof(w_t,id)==40 && offsetof(pspace_t,mem)==0 &&
-                   offsetof(pspace_t,lastresult)==20, "assembly layout mismatch");
-    typedef int engine(insn_t*, insn_t**, w_t*, u32_t, pspace_t**,
-                       u32_t, u32_t, insn_t**, u32_t, u32_t*, u32_t, size_t);
-    extern engine duel, runtime_duel, melee;
-    if (coresize >= 2 && coresize <= 65535 && processes && mars->cycles > 0) {
-        int early = SIM_EARLY;
-        unsigned i = 0;
+/* Microsoft x64 calling convention on both platforms. Keep the stack argument order in sync with duel.S. */
+#include <stddef.h>
+_Static_assert(sizeof(insn_t)==6 && offsetof(insn_t,in)==4 &&
+               offsetof(insn_t,a)==0 && offsetof(insn_t,b)==2 &&
+               sizeof(w_t)==48 && offsetof(w_t,tail)==0 &&
+               offsetof(w_t,head)==8 && offsetof(w_t,nprocs)==16 &&
+               offsetof(w_t,succ)==24 && offsetof(w_t,pred)==32 &&
+               offsetof(w_t,id)==40 && offsetof(pspace_t,mem)==0 &&
+               offsetof(pspace_t,lastresult)==20, "assembly layout mismatch");
+typedef __attribute__((ms_abi)) int engine(insn_t*, insn_t**, w_t*, u32_t, pspace_t**,
+                   u32_t, u32_t, insn_t**, u32_t, u32_t*, u32_t, size_t);
+extern engine duel, runtime_duel, melee;
+
+static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
+{
+    const unsigned coresize = mars->coresize, processes = mars->processes;
+    const unsigned nwar = mars->nWarriors, pspaceSize = mars->pspaceSize;
+    insn_t *core = mars->coreMem;
+    w_t *warTab = mars->warTab;
+    pspace_t **pspacesOrigin = mars->pspacesOrigin;
+    if (!nwar || !coresize || coresize > 65535 || !processes || !pspaceSize ||
+        !starts || !death_tab || mars->cycles <= 0 ||
+        processes > 0xfffffffeu/nwar || (unsigned)mars->cycles > 0xffffffffu/nwar) {
+        snprintf(mars->errmsg, sizeof mars->errmsg, "invalid round settings");
+        return -1;
+    }
+
+    /* A prepared match validates the loaded warriors once. Direct sim_mw
+       callers can edit core, so inspect their actual image each round. */
+    unsigned limit = 0;
 #ifdef AMARS_PREPARED
-        unsigned limit = mars->loadedOpcodeLimit;
-        if (limit && limit <= EX_STP + 1u) {
-            if (limit > EX_STP) early = 0;
-            i = coresize;
-        }
+    limit = mars->loadedOpcodeLimit;
 #endif
-        /* Raw core edits and unknown encodings still require inspection. */
-        while (i < coresize && core[i].in < 8192) ++i;
-        for (; i < coresize; ++i) {
-            if (core[i].in >= 18*512) break;
-            if (core[i].in >= 17*512) early = 0;
-        }
-        if (i == coresize) {
-#if SIM_TWO
-            engine *run = runtime_duel;
-#ifndef RUNTIME_ONLY
-            if (coresize == DUEL_CORE && processes == DUEL_PROCS) run = duel;
-#endif
-            int loser = run(CoreEnd, queue_end, warTab,
-                early ? 0u - mars->cycles : mars->cycles, pspacesOrigin,
-                coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
-            if (loser < 0) return 2;
-            *death_tab = loser;
-            w_t *winner = warTab + loser;
-            winner->succ = winner->pred = winner;
-            return 1;
-#else
-            (void)early;
-            if (nwar && cycles)
-                return melee(CoreEnd, queue_end, &warTab[nwar-1], cycles, pspacesOrigin,
-                    coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
-#endif
+    if (!limit) {
+        limit = 1;
+        for (unsigned i = 0; i < coresize; ++i) {
+            core[i].in &= iMASK;
+            limit = sim_opcode_limit(limit, core+i, 1, coresize);
         }
     }
-#ifdef REQUIRE_ASM
-    /* Differential tests must fail if a round falls back to C. */
-    return -1;
+    if (limit > EX_STP + 1u) {
+        snprintf(mars->errmsg, sizeof mars->errmsg, "invalid Redcode instruction");
+        return -1;
+    }
+
+    /* Reverse queue slices, one spare slot, circular list of survivors. */
+    insn_t *CoreEnd = core + coresize;
+    insn_t **queue_end = mars->queueMem + nwar * processes + 1;
+    insn_t **pofs = queue_end - 1;
+    for (unsigned id = 0; id < nwar; ++id) {
+        if (starts[id] >= coresize) {
+            snprintf(mars->errmsg, sizeof mars->errmsg, "invalid start address");
+            return -1;
+        }
+        w_t *w = warTab + (nwar - 1 - id);
+        w->succ = id+1 < nwar ? w-1 : warTab+nwar-1;
+        w->pred = id ? w+1 : warTab;
+        pofs -= processes;
+        *pofs = core + starts[id];
+        w->head = pofs;
+        w->tail = pofs+1;
+        w->nprocs = 1;
+        w->id = id;
+    }
+
+    /* LDP must produce a valid field even if the previous survivor count
+       equals or exceeds the core size. sim_mw restores the result on exit. */
+    if (nwar >= coresize)
+        for (unsigned id = 0; id < nwar; ++id)
+            pspacesOrigin[id]->lastresult %= coresize;
+
+    if (nwar == 2) {
+        int early = mars->earlyExit && limit <= EX_STP;
+#ifdef AMARS_AUTO_HANDLERS
+        int expanded = coresize <= 800 || limit > EX_LDP;
 #endif
+        engine *run = runtime_duel;
+#ifndef RUNTIME_ONLY
+        if (coresize == DUEL_CORE && processes == DUEL_PROCS) run = duel;
 #endif
+#ifdef AMARS_AUTO_HANDLERS
+        extern engine expanded_duel, expanded_runtime_duel;
+        if (expanded)
+            run = run == duel ? expanded_duel : expanded_runtime_duel;
+#elif defined(COMPARE_HANDLERS)
+        extern engine expanded_duel;
+        extern int use_expanded;
+        if (use_expanded) run = expanded_duel;
+#endif
+        int loser = run(CoreEnd, queue_end, warTab,
+            early ? 0u - mars->cycles : mars->cycles, pspacesOrigin,
+            coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
+        if (loser < 0) return 2;
+        *death_tab = loser;
+        w_t *winner = warTab + loser;
+        winner->succ = winner->pred = winner;
+        return 1;
+    }
+    return melee(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles, pspacesOrigin,
+                 coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
+}

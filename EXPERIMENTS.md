@@ -178,3 +178,34 @@ Median throughput rose by 0.66% on Standard, 0.99% on Tiny, 1.27% on Nano,
 1.44% on P-space and 3.97% with eight processes. Shorter fights leave the
 initial scan a larger fraction of total time. The separate queue-wrap
 survival check still inspects the live core when needed.
+
+## Expanded duel handlers
+
+The 128 profile-selected handlers covered 74.6% of measured Nano dispatches
+and 99.7% on Standard. The expanded set adds MOV.I mode pairs and reuses
+code for DAT and SPL where their modifiers do not affect execution.
+Predecrement and postincrement side effects are preserved. DJN.X and DJN.I
+can use DJN.F because all three decrement and check both fields.
+
+[Four paired passes per configuration](benchmarks/hills/README.md#expanded-instruction-handlers)
+on Windows and Ubuntu under WSL favored expansion on Nano, Tiny and the
+P-space corpus. The 8,000-cell Standard and eight-process results were
+small or mixed. Each build includes both handler sets for its specialized
+and runtime-sized loops, at the cost of a larger binary. Selection occurs
+once per duel round, with the P-space information normally already known
+from the per-match opcode check. No instruction-level branch is needed.
+
+## Separate production and reference interpreters
+
+Production builds select the assembly bridge at compile time. This removes
+the old source injection step and excludes the C duel, general and solo
+instruction loops. The test suite checks the resulting symbols and builds
+a separate C interpreter for state comparisons. The standalone reference
+CLI is available with `build.py --reference`.
+
+The bridge accepts one-cell cores, strips loader flags from raw core images
+and rejects invalid execution settings, start addresses or instructions.
+Raw callers get a full validation scan. Prepared matches validate warrior
+fields and modifiers during the existing opcode check. When a previous
+survivor count is too large for a field, the bridge reduces it modulo the
+core size before LDP can read it. Scoring still records the full count.

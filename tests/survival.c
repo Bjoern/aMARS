@@ -64,7 +64,44 @@ static void check_prepared(void) {
     sim_free_bufs(m);
 }
 
+static void check_boundaries(void) {
+    mars_t *m=calloc(1,sizeof *m);
+    REQUIRE(m);
+    m->nWarriors=m->coresize=m->processes=m->maxWarriorLength=1;
+    m->cycles=4;
+    REQUIRE(sim_alloc_bufs(m));
+    field_t start=0;
+    insn_t *cell=m->coreMem;
+    *cell=(insn_t){0,0,OP(EX_LDP,EX_mAB,1,0) | (1u<<flPOS)};
+    for (int i=0;i<2;++i) {
+        REQUIRE(sim_mw(m,&start,m->deaths)==1);
+        REQUIRE(!cell->b && cell->in==OP(EX_LDP,EX_mAB,1,0));
+        REQUIRE(pspace_get(m->pspacesOrigin[0],0)==1);
+    }
+    start=1;
+    REQUIRE(sim_mw(m,&start,m->deaths)==-1);
+    start=0;
+    m->cycles=0;
+    REQUIRE(sim_mw(m,&start,m->deaths)==-1);
+    m->cycles=1;
+    const insn_t bad[]={{0,0,18u<<opPOS},{0,0,7u<<moPOS},{1,0,0},{0,1,0}};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; ++i) {
+        *cell=bad[i];
+        REQUIRE(sim_mw(m,&start,m->deaths)==-1);
+        unsigned bound=sim_opcode_limit(1,cell,1,1);
+        REQUIRE(sim_loaded_round(m,&start,m->deaths,bound)==-1);
+        REQUIRE(!m->loadedOpcodeLimit && m->errmsg[0]);
+        warrior_t *w=m->warriors;
+        w->len=1;
+        w->code[0]=bad[i];
+        sim_trace_t trace;
+        REQUIRE(sim_solo_trace(m,w,1,&trace)==-1);
+    }
+    sim_free_bufs(m);
+}
+
 int main(void) {
+    check_boundaries();
     check_prepared();
     mars_t *m=calloc(1,sizeof *m);
     REQUIRE(m);

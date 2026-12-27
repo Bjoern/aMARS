@@ -300,7 +300,7 @@ int mars_match(mars_t *mars)
 #ifdef AMARS_PREPARED
     unsigned limit = 1; /* DAT */
     for (unsigned w = 0; w < mars->nWarriors; ++w)
-        limit = sim_opcode_limit(limit, mars->warriors[w].code, mars->warriors[w].len);
+        limit = sim_opcode_limit(limit, mars->warriors[w].code, mars->warriors[w].len, mars->coresize);
 #endif
     for (i = 0; i < mars->rounds; ++i) {
         unsigned int starter = i;

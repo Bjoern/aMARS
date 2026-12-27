@@ -450,6 +450,9 @@ sim_mw(mars_t* mars, const field_t *const war_pos_tab, u32_t* death_tab)
  * private functions
  */
 
+#ifdef AMARS_ASSEMBLY
+#include <bridge.inc>
+#else
 /* NAME
  *     sim_proper -- the real simulator code
  * 
@@ -610,7 +613,9 @@ static int sim_proper(mars_t* mars, const field_t *positions, u32_t *deaths) {
 }
 #endif
 
-#ifndef AMARS_TRACE
+#endif /* C reference interpreter */
+
+#ifndef AMARS_ASSEMBLY
 #undef SIM_TRACE
 #define SIM_FUNCTION sim_trace_loop
 #define SIM_EARLY 0
@@ -643,8 +648,8 @@ popcount64(unsigned long long x)
 #include <stddef.h>
 _Static_assert(sizeof(sim_trace_t)==60 && offsetof(sim_trace_t, unique_exec)==20 &&
                offsetof(sim_trace_t, total_writes)==40 && offsetof(sim_trace_t, active_span)==56,
-               "solo.S requires the Windows exMARS trace layout");
-extern void solo(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
+               "solo.S requires the 60-byte exMARS trace layout");
+extern __attribute__((ms_abi)) void solo(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
                  insn_t**, unsigned char*, sim_trace_t*, u32_t, size_t, u32_t);
 #endif
 
@@ -654,7 +659,7 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     unsigned char stack_flags[8192 * TRACE_STRIDE];
     unsigned char *flags;
     u32_t coresize;
-#ifndef AMARS_TRACE
+#ifndef AMARS_ASSEMBLY
     field_t pos[1];
     u32_t death[1] = {0};
     unsigned long long w_mask = 0, r_mask = 0, e_mask = 0;
@@ -693,13 +698,13 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     pspace_clear(mars->pspacesOrigin[0]);
     pspace_set(mars->pspacesOrigin[0], 0, (field_t)(coresize - 1));
 
-#ifdef AMARS_TRACE
+#ifdef AMARS_ASSEMBLY
     /* Only MOV.I changes opcodes, so validating the loaded code covers
        all future dispatches. Empty cells contain DAT. */
     for (u32_t i=0; i<w->len && i<coresize; ++i) {
-        if (mars->coreMem[i].in >= (18u<<9)) {
+        if (sim_opcode_limit(1, mars->coreMem+i, 1, coresize) > EX_STP+1u) {
             if (flags != stack_flags) free(flags);
-            snprintf(mars->errmsg,sizeof(mars->errmsg),"unsupported trace opcode");
+            snprintf(mars->errmsg,sizeof(mars->errmsg),"invalid trace instruction");
             return -1;
         }
     }

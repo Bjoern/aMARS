@@ -27,7 +27,7 @@ static void check(unsigned size,unsigned procs,unsigned count) {
     if (!sim_alloc_bufs(m)) exit(2);
     warrior_t *w=m->warriors;
     for (unsigned k=0;k<count;k++) {
-        w->len=k%3==0 ? size : size/2;
+        w->len=size==1 || k%3==0 ? size : size/2;
         w->start=w->len-1;
         for (unsigned i=0;i<w->len;i++) {
             insn_t *p=w->code+i;
@@ -42,7 +42,7 @@ static void check(unsigned size,unsigned procs,unsigned count) {
             cycles=k==0 ? 0 : 2*size+131;
             w->len=size;
             for(unsigned i=0;i<size;i++)
-                w->code[i]=(insn_t){0,1,k==1?OP(EX_SPL,EX_mB,0,0):
+                w->code[i]=(insn_t){0,1%size,k==1?OP(EX_SPL,EX_mB,0,0):
                     k==2?OP(EX_MOV,EX_mI,0,0):OP(EX_NOP,EX_mF,4,7)};
         } else {
             unsigned n=(k-4)%8064;
@@ -79,6 +79,7 @@ static void check(unsigned size,unsigned procs,unsigned count) {
 }
 
 int main(void) {
+    check(1,1,8068);
     check(13,1,100);
     check(97,7,4+3*8064);
     check(8000,8000,40);

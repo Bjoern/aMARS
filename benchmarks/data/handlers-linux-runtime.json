@@ -1,0 +1,136 @@
+{
+  "compiler": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+  "runs": {
+    "nano": [
+      {
+        "compact": 0.309559672,
+        "expanded": 0.257799123,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.323559458,
+        "expanded": 0.271653243,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.313103123,
+        "expanded": 0.263754275,
+        "rounds": 173950,
+        "pairs": 1225
+      },
+      {
+        "compact": 0.308304093,
+        "expanded": 0.260081813,
+        "rounds": 173950,
+        "pairs": 1225
+      }
+    ],
+    "limited": [
+      {
+        "compact": 0.886150679,
+        "expanded": 0.869668932,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.84524056,
+        "expanded": 0.839696508,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.839476787,
+        "expanded": 0.829368264,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 0.800885007,
+        "expanded": 0.788959682,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "standard": [
+      {
+        "compact": 3.940464258,
+        "expanded": 3.946554606,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 4.047043226,
+        "expanded": 4.042631969,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 4.113955772,
+        "expanded": 4.117030158,
+        "rounds": 13688,
+        "pairs": 1711
+      },
+      {
+        "compact": 3.856338718,
+        "expanded": 3.852392744,
+        "rounds": 13688,
+        "pairs": 1711
+      }
+    ],
+    "pspace": [
+      {
+        "compact": 2.703188334,
+        "expanded": 2.614658503,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 2.713236685,
+        "expanded": 2.645261107,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 2.781259294,
+        "expanded": 2.682992077,
+        "rounds": 11024,
+        "pairs": 1378
+      },
+      {
+        "compact": 2.759521777,
+        "expanded": 2.673127804,
+        "rounds": 11024,
+        "pairs": 1378
+      }
+    ],
+    "tiny": [
+      {
+        "compact": 3.334609411,
+        "expanded": 3.019672028,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 3.541342839,
+        "expanded": 3.20016198,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 3.513125914,
+        "expanded": 3.215369721,
+        "rounds": 120000,
+        "pairs": 300
+      },
+      {
+        "compact": 3.539705528,
+        "expanded": 3.21994077,
+        "rounds": 120000,
+        "pairs": 300
+      }
+    ]
+  },
+  "logical_cpu": 6
+}

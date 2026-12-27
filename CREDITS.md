@@ -19,12 +19,18 @@
 
 ## aMARS changes
 
-The Windows x64 assembly interpreter, dispatch generator, lookahead and
-queue-wrap checks are part of aMARS. The build generates a local copy of
-the C interpreter with [bridge.inc](bridge.inc) inserted after queue setup.
+The x86-64 assembly interpreter, dispatch generator, lookahead and
+queue-wrap checks are part of aMARS. Production builds use [bridge.inc](bridge.inc)
+for queue setup and dispatch. The C instruction loops are compiled separately
+for differential tests and benchmarks.
 The match loop and simulator headers carry a per-match opcode bound for
 freshly loaded rounds. The bundled pmars.c usage banner was adapted to show the selected executable.
-The differential tests extend the exMARS regression harness. The compatibility
+
+**Bounce with Claude** contributed the Linux patch (aMars-linux.patch),
+which added ELF assembly support, Linux build targets, fixed-width
+simulator types and pthread tests. The integrated
+port adds consistent expression bounds, symbol visibility and unwind records
+for both hot and cold paths. The differential tests extend the exMARS regression harness. The compatibility
 fixtures and their expected pMARS results are included under tests/pmars_compat.
 
 The combined program is distributed under GPL-2.0-or-later, as permitted

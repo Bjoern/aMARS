@@ -12,7 +12,22 @@ static int load(const char *text) {
     assert(id>=0);
     return id;
 }
+static void check_expression_width(void) {
+    const char *valid = ";redcode-94\n;assert 1\ndat 2147483647, -2147483648\nend\n";
+    assert(!ex_assemble(valid, 8000, 1000, 8, 10, 10, 1));
+    const int32_t *r = ex_result();
+    assert(r && r[9] == 3647 && r[11] == 4352);
+    const char *invalid[] = {"2147483648", "-2147483649", "2147483647+1",
+                             "-2147483648-1", "65536*65536", "(-2147483648)/(-1)"};
+    for (unsigned i=0; i<sizeof invalid/sizeof *invalid; ++i) {
+        char source[128];
+        snprintf(source,sizeof source,";redcode-94\n;assert 1\nmov.i 0, %s\nend\n",invalid[i]);
+        assert(ex_assemble(source,8000,1000,8,10,10,1)>0);
+    }
+}
+
 int main(void) {
+    check_expression_width();
     int32_t result[12]={0};
     assert(ex_configure(0,0,0,0,0)<0 && strlen(ex_error()));
     assert(ex_configure(65536,1000,7,10,10)<0);

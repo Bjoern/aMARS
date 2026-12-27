@@ -42,17 +42,11 @@ if args.trace:
         print(f"Solo trace cycle limit {budget}",flush=True)
         sp.run([str((out/'bench.exe').resolve()),*paths,str(budget)],cwd=out,check=True)
     sys.exit(0)
-loop=(src/'sim_loop.inc').read_text()
-mark='    w = &(warTab[nwar-1]);'
-assert loop.count(mark)==1
-(out/'sim_loop.inc').write_text(loop.replace(mark,Path('bridge.inc').read_text()+mark))
-(out/'sim.c').write_bytes((src/'sim.c').read_bytes())
 run(*flags,'-Dmain=cli_main','-c',src/'pmars.c','-o',out/'front.o')
-for tag,source in [('ex',src/'sim.c'),('asm',out/'sim.c')]:
-    if args.sizes: source=out/'sim.c'
+for tag in ('ex', 'asm'):
     extra=['-DRUNTIME_ONLY'] if args.sizes and tag=='asm' else []
-    if tag=='asm' or args.sizes: extra.extend(['-DAMARS_TRACE','-DAMARS_PREPARED'])
-    run(*flags,*extra,'-c',source,'-o',out/(tag+'.o'))
+    if tag=='asm' or args.sizes: extra.extend(['-DAMARS_ASSEMBLY','-I.','-DAMARS_PREPARED'])
+    run(*flags,*extra,'-c',src/'sim.c','-o',out/(tag+'.o'))
 syms=sp.check_output(['nm','-g','--defined-only',out/'asm.o'],text=True)
 rename=[line.split()[-1] for line in syms.splitlines() if line.split()[-2] in ('T','B','D','R')]
 assert 'sim_mw' in rename

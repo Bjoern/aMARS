@@ -22,7 +22,7 @@ of changing the process cap and is unsuitable for ranking hill entrants.
 The P-space test keeps 500 cells per warrior across a pair's eight rounds,
 honors shared PINs and resets state between pairs.
 
-## Method
+## Cross-engine method
 
 One thread pinned to logical CPU 6 on a Ryzen 9 5900X running Windows x64.
 MinGW-w64 GCC 16.2.0 used `-O3 -fomit-frame-pointer -fno-strict-aliasing`.
@@ -43,6 +43,51 @@ The harness checks each pair's win/tie/loss totals against the first pMARS
 pass. This cannot detect differences that cancel across rounds. Background
 activity, code layout and the short Nano batches can affect small differences.
 See [current timings and mismatch counts](../data/current.json).
+
+## Expanded instruction handlers
+
+The compact duel loop uses 128 generated handlers per warrior. The expanded
+loop uses 252, covering all MOV.I mode pairs and sharing equivalent DAT,
+SPL and DJN handlers. The dispatch tables have the same number of entries.
+The tradeoff is more assembly code in the binary.
+
+Each cell below shows the median throughput change for expanded versus
+compact handlers over four passes. Each pass uses the ratio of the two
+total elapsed times on the same workload. Positive values favor expanded.
+
+| Hill | Windows fixed | Windows runtime | Linux fixed | Linux runtime | Automatic choice |
+|---|---:|---:|---:|---:|---|
+| Nano | +20.62% | +21.61% | +19.75% | +18.91% | Expanded |
+| Tiny | +8.71% | +9.68% | +7.84% | +10.18% | Expanded |
+| Standard | +0.27% | -0.52% | -0.03% | +0.01% | Compact |
+| Eight processes | +0.21% | -0.59% | -1.77% | +1.37% | Compact |
+| P-space | +2.89% | +3.35% | +5.30% | +3.31% | Expanded |
+
+The same Ryzen 9 5900X ran the Windows and Ubuntu 24.04 WSL tests, pinned to
+logical CPU 6 in each environment. Windows used MinGW-w64 GCC 16.2.0 and
+QueryPerformanceCounter. Linux used GCC 13.2.0 and CLOCK_MONOTONIC. These
+are within-platform comparisons. Absolute times can vary between runs.
+
+The [paired adapter](exhaust_adapter.c) runs each pair twice inside the same
+process. It switches the first handler set on alternate pairs and passes.
+Each side uses the same prepared code check, placements, starting orders
+and early-exit rules. Timings include loading, execution and scoring.
+Both loops are forced to use assembly. Each pair must match round by
+round. The adapter compares every final P-space slot on the P-space hill
+and verifies pair scores against the saved pMARS digests. All 5,317,600
+paired round outcomes and all checked P-space contents matched.
+
+The normal build selects expanded handlers for cores up to 800 cells or
+warriors with LDP or STP. It uses compact handlers for larger ordinary
+duels. The threshold is based on the largest measured small hill. We
+did not measure every intermediate size. All 53 P-space warriors use
+P-space instructions, so these results do not isolate the effect of those
+opcodes from other differences between the two 8,000-cell corpora.
+
+Raw times are available for [Windows fixed](../data/handlers-fixed.json),
+[Windows runtime](../data/handlers-runtime.json),
+[Linux fixed](../data/handlers-linux-fixed.json) and
+[Linux runtime](../data/handlers-linux-runtime.json).
 
 ## Per-match opcode checks
 
@@ -132,7 +177,16 @@ py -3 benchmarks/hills/run.py $inputs $pmars $fmars
 py -3 benchmarks/hills/run.py $inputs $pmars $tinyFmars --tiny
 py -3 benchmarks/hills/run.py $inputs $pmars --pspace
 py -3 benchmarks/hills/paired.py
+py -3 benchmarks/hills/paired.py --handlers
+py -3 benchmarks/hills/paired.py --handlers --runtime
 ~~~
+
+For the handler comparison alone, skip all run.py commands. The paired
+script needs only the checked inputs and saved pMARS score digests.
+On x86-64 Linux, use `python3` in place of `py -3` for the Python extension,
+input preparation and paired commands. Each run writes paired.json under
+benchmarks/hill-run/handlers, with subfolders for Linux and runtime mode.
+The cross-engine scripts remain Windows-specific.
 
 If the corpora reside in different directories, append one or more corpus
 names to each prepare command. It checks source and assembled SHA-256 values.

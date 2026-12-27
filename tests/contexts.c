@@ -1,6 +1,10 @@
-/* Exercise the public DLL, including simultaneous parsing on different hills. */
+/* Exercise the public library, including simultaneous parsing on different hills. */
+#ifdef _WIN32
 #include <windows.h>
 #include <process.h>
+#else
+#include <pthread.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,17 +13,26 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); exit(1); } } while (0)
 static const char jump[] = ";redcode-94\n;name Loop\n;author Test\n;assert 1\njmp 0\nend\n";
 static const char dead[] = ";redcode-94\n;assert 1\ndat 0,0\nend\n";
+enum { N=8 };
+#ifdef _WIN32
 static HANDLE go;
+#define THREAD_RESULT unsigned __stdcall
+#define WAIT_FOR_GO() CHECK(WaitForSingleObject(go,10000)==WAIT_OBJECT_0)
+#else
+static pthread_barrier_t go;
+#define THREAD_RESULT void *
+#define WAIT_FOR_GO() pthread_barrier_wait(&go)
+#endif
 typedef struct { int size, id; } job;
 
-static unsigned __stdcall worker(void *arg)
+static THREAD_RESULT worker(void *arg)
 {
     job j = *(job *)arg;
     int32_t scores[12];
     char source[256];
     snprintf(source,sizeof source,
              ";redcode-94\n;name Worker%d\n;assert CORESIZE==%d\nmov.i 0,1\nend\n",j.id,j.size);
-    CHECK(WaitForSingleObject(go,10000)==WAIT_OBJECT_0);
+    WAIT_FOR_GO();
     for (int k=0;k<32;k++) {
         amars_context *ctx=amars_create(j.size,800,j.size,5,5);
         CHECK(ctx);
@@ -77,25 +90,45 @@ int main(void)
     CHECK(!amars_fight(y,0,1,3,40,scores) && scores[0]==3);
     amars_destroy(y);
 
-    enum { N=8 };
+#ifdef _WIN32
     HANDLE threads[N];
+#else
+    pthread_t threads[N];
+#endif
     job jobs[N];
+#ifdef _WIN32
     go=CreateEvent(NULL,TRUE,FALSE,NULL);
     CHECK(go);
+#else
+    CHECK(!pthread_barrier_init(&go,NULL,N+1));
+#endif
     for(int i=0;i<N;i++) {
         jobs[i]=(job){ i==0 ? 8000 : 80+i, i };
+#ifdef _WIN32
         threads[i]=(HANDLE)_beginthreadex(NULL,0,worker,&jobs[i],0,NULL);
         CHECK(threads[i]);
+#else
+        CHECK(!pthread_create(&threads[i],NULL,worker,&jobs[i]));
+#endif
     }
+#ifdef _WIN32
     CHECK(SetEvent(go));
+#else
+    pthread_barrier_wait(&go);
+#endif
     for(int i=0;i<32;i++) {
         CHECK(!ex_configure(80,800,80,5,5));
         CHECK(!ex_assemble(jump,80,800,80,5,5,1));
         CHECK(!strcmp(ex_name(),"Loop"));
         ex_shutdown();
     }
+#ifdef _WIN32
     CHECK(WaitForMultipleObjects(N,threads,TRUE,60000)==WAIT_OBJECT_0);
     for(int i=0;i<N;i++) CloseHandle(threads[i]);
     CloseHandle(go);
+#else
+    for(int i=0;i<N;i++) CHECK(!pthread_join(threads[i],NULL));
+    pthread_barrier_destroy(&go);
+#endif
     puts("Context isolation passed (8 threads, 256 contexts plus legacy calls)");
 }

@@ -37,7 +37,7 @@ int sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t* const code, u
 /* Returns -1 and sets errmsg if a fixed build receives conflicting settings. */
 int sim_mw(mars_t* mars, const field_t * const war_pos_tab, u32_t *death_tab );
 
-#ifdef AMARS_PREPARED
+#if defined(AMARS_PREPARED) || defined(AMARS_ASSEMBLY)
 #include "insn.h"
 
 #ifndef SIM_STRIP_FLAGS
@@ -48,16 +48,21 @@ int sim_mw(mars_t* mars, const field_t * const war_pos_tab, u32_t *death_tab );
  * so the greatest loaded opcode bounds the whole match, even after copying
  * dormant STPs. Match sim_load_warrior's flag stripping so fl_START on the
  * starting instruction does not defeat the per-match proof. */
-static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsigned len)
+static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsigned len, unsigned size)
 {
     for (unsigned i = 0; i < len; ++i) {
         unsigned in = SIM_STRIP_FLAGS ? (code[i].in & iMASK) : code[i].in;
         unsigned next = (in >> opPOS) + 1u;
+        if (code[i].a >= size || code[i].b >= size || ((in >> moPOS) & moMASK) == 7)
+            return EX_STP + 2u; /* outside the dispatch table */
         if (next > limit) limit = next;
     }
     return limit;
 }
 
+#endif
+
+#ifdef AMARS_PREPARED
 /* Only for fresh cores populated exclusively from the classified code.
  * Scope the proof to one call. Raw sim_mw callers may freely edit core. */
 static inline int sim_loaded_round(mars_t *mars, const field_t *starts,
