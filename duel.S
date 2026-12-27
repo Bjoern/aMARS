@@ -225,6 +225,27 @@ duel:
 .endm
 
 /* Cache the effective operand before postincrement, even on alias. */
+/* Predecrement indirect in register to avoid store-to-load forwarding
+   and keep the non-wrapping path fall-through. */
+.macro predec_indir ptr,offset
+    movzx ecx,word ptr [\ptr+\offset]
+    sub ecx,1
+    jc .Lpdwrap\@
+.Lpdafter\@:
+    mov word ptr [\ptr+\offset],cx
+    address \ptr,\ptr
+    .text 1
+.Lpdwrap\@:
+#ifdef VARIABLE_CORE
+    load_core
+    dec ecx
+#else
+    mov ecx,(DUEL_CORE-1)
+#endif
+    jmp .Lpdafter\@
+    .text 0
+.endm
+
 .macro operand id,dst,val
     lea rdx,[rip+table\id]
     jmp [rdx+rcx*8]
@@ -239,7 +260,9 @@ direct\id:
     mov \val,[\dst]
     jmp ready\id
 apre\id:
-    decrement \dst,0
+    predec_indir \dst,0
+    mov \val,[\dst]
+    jmp ready\id
 ai\id:
     movzx ecx,word ptr [\dst]
     address \dst,\dst
@@ -256,7 +279,9 @@ apost\id:
     mov word ptr [rdx],0
     jmp ready\id
 bpre\id:
-    decrement \dst,2
+    predec_indir \dst,2
+    mov \val,[\dst]
+    jmp ready\id
 bi\id:
     movzx ecx,word ptr [\dst+2]
     address \dst,\dst
@@ -314,6 +339,23 @@ ready\id:
     .text 0
 .endm
 
+/* Commit a precomputed incremented value in eax to [rdx]. */
+.macro postinc_reg
+#ifdef VARIABLE_CORE
+    cmp eax,[rsp+cells]
+#else
+    cmp eax,DUEL_CORE
+#endif
+    je .Lpireset\@
+.Lpiafter\@:
+    mov word ptr [rdx],ax
+    .text 1
+.Lpireset\@:
+    xor eax,eax
+    jmp .Lpiafter\@
+    .text 0
+.endm
+
 .macro dispatch n,other,head,cached=0
     .if \n
         dec ebp
@@ -332,6 +374,16 @@ ready\id:
     movzx ecx,word ptr [r8+4]
     mov [r9],r10d
     mov [r9+4],cx
+    add rbx,6
+    cmp rbx,r12
+    je wrapip\n
+    queue_dispatch \n,\other,\head,\tail,1
+.endm
+
+/* For MOV.I with immediate A, [rbx+4] is the known dispatch encoding. */
+.macro fast_copy_imm n,other,head,tail,opc
+    mov [r9],r10d
+    mov word ptr [r9+4],\opc
     add rbx,6
     cmp rbx,r12
     je wrapip\n
@@ -414,18 +466,19 @@ split\n:
     jb 1f
     wrap_ip
 1:
+    mov [\tail],rbx
+    advance \tail
 #ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
     cmp [rsp+80+4*\n],ecx
 #else
     cmp dword ptr [rsp+80+4*\n],DUEL_PROCS
 #endif
-    jae enqueue\n
+    jae 2f
     inc dword ptr [rsp+80+4*\n]
-    mov [\tail],rbx
-    advance \tail
     mov [\tail],r8
     advance \tail
+2:
     /* Both warriors have at most ebp turns left. Without STP, a
        guaranteed tie preserves all persistent state. */
 #ifdef VARIABLE_PROCS

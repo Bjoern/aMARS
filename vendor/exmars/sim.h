@@ -40,13 +40,19 @@ int sim_mw(mars_t* mars, const field_t * const war_pos_tab, u32_t *death_tab );
 #ifdef AMARS_PREPARED
 #include "insn.h"
 
+#ifndef SIM_STRIP_FLAGS
+#define SIM_STRIP_FLAGS 1
+#endif
+
 /* A cleared core contains DAT. Only MOV.I copies an instruction encoding,
  * so the greatest loaded opcode bounds the whole match, even after copying
- * dormant STPs. Treat unstripped flags conservatively as unknown. */
+ * dormant STPs. Match sim_load_warrior's flag stripping so fl_START on the
+ * starting instruction does not defeat the per-match proof. */
 static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsigned len)
 {
     for (unsigned i = 0; i < len; ++i) {
-        unsigned next = (code[i].in >> opPOS) + 1u;
+        unsigned in = SIM_STRIP_FLAGS ? (code[i].in & iMASK) : code[i].in;
+        unsigned next = (in >> opPOS) + 1u;
         if (next > limit) limit = next;
     }
     return limit;

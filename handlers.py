@@ -148,14 +148,18 @@ def specialize(labels):
         op = i>>9
         mod = (i>>6)&7
         name = ops[op]
+        imm_copy = (name == "mov" and mod == 6 and (i&7) == 1)
         out.append(f"hot{i}_"+suffix+":")
         for a,mode in [(True,i&7),(False,(i>>3)&7)]:
             ptr = "r8" if a else "r9"
-            val = "r10d" if a else "r11d"
+            val = "r10d" if (a or name == "djn") else "r11d"
             need_ptr = (op != 0 if a else op >= 2)
             unused = ("djn","jmn","jmz") if a else ("mov",)
             need_value = name not in simple and name not in unused
             if not need_ptr and mode not in (3,4,6,7):
+                continue
+            if imm_copy and a:
+                out.append("mov r10d,[rbx]")
                 continue
             if mode == 1:
                 out.append(f"mov {ptr},rbx")
@@ -163,34 +167,45 @@ def specialize(labels):
                 out.extend(["movzx ecx,word ptr [rbx]","address r8,rbx"])
             off = 2 if mode < 5 else 0
             if mode in (3,6):
-                out.append(f"decrement {ptr},{off}")
+                if need_ptr:
+                    out.append(f"predec_indir {ptr},{off}")
+                else:
+                    out.append(f"decrement {ptr},{off}")
             post = mode in (4,7)
             if post:
                 out.append(f"lea rdx,[{ptr}+{off}]")
-            if mode >= 2 and need_ptr:
-                out.extend([f"movzx ecx,word ptr [{ptr}+{off}]",f"address {ptr},{ptr}"])
+            if mode >= 2 and need_ptr and mode not in (3,6):
+                out.append(f"movzx ecx,word ptr [{ptr}+{off}]")
+                if post:
+                    out.append("lea eax,[rcx+1]")
+                out.append(f"address {ptr},{ptr}")
             if need_value:
                 out.append(f"mov {val},[{ptr}]")
             if post:
-                out.append("postincrement")
+                if need_ptr:
+                    out.append("postinc_reg")
+                else:
+                    out.extend(["movzx eax,word ptr [rdx]","inc eax","postinc_reg"])
         if name == "spl":
             out.append("fast_split"+args)
         elif name == "dat":
             out.extend([r"dec dword ptr [rsp+80+4*\n]", r"jz lost\n",
-                        r"dispatch \n,\other,\otherhead"])
+                        r"dispatch \n,\other,\otherhead,1"])
+        elif imm_copy:
+            out.append(f"fast_copy_imm{args},{i}")
         elif name == "mov" and mod == 6:
             out.append("fast_copy"+args)
         elif name == "djn":
-            # Decrement live memory, branch on the saved operand.
+            # Decrement live memory, branch on the saved operand in r10d.
             for pair in fields[mod].split():
                 out.append(f"decrement r9,{2*(pair[1]=='b')}")
             if len(fields[mod]) > 2:
-                out.append("cmp r11d,65537")
+                out.append("cmp r10d,65537")
             else:
                 if fields[mod][1] == "b":
-                    out.append("shr r11d,16")
-                out.append("cmp r11w,1")
-            out.extend([r"je next\n","mov rbx,r8","queue_dispatch"+args])
+                    out.append("shr r10d,16")
+                out.append("cmp r10w,1")
+            out.extend([r"je next\n","mov rbx,r8","queue_dispatch"+args+",1"])
         else:
             target = simple[name] if name in simple else labels[handler(name,mod)]
             out.append("jmp "+target+suffix)
