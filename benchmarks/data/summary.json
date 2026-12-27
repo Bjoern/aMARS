@@ -1,0 +1,52 @@
+{
+  "cpu": 6,
+  "frequency": 10000000,
+  "warriors": 59,
+  "pairs": 1711,
+  "passes": [
+    {
+      "exMARS_s": 90.9291788,
+      "aMARS_s": 51.1572355,
+      "throughput_ratio": 1.7774451240626559,
+      "time_saved_pct": 43.739472658692925
+    },
+    {
+      "exMARS_s": 91.2564455,
+      "aMARS_s": 51.3539112,
+      "throughput_ratio": 1.777010618423938,
+      "time_saved_pct": 43.72571611941647
+    },
+    {
+      "exMARS_s": 90.5822739,
+      "aMARS_s": 51.0116607,
+      "throughput_ratio": 1.7757170156195288,
+      "time_saved_pct": 43.68472052676081
+    }
+  ],
+  "rounds_per_engine": 513300,
+  "distinct_positions": 100,
+  "pooled": {
+    "exMARS_s": 272.7678982,
+    "aMARS_s": 153.5228074,
+    "throughput_ratio": 1.776725574652304,
+    "time_saved_pct": 43.716687919253104
+  },
+  "median_pass_ratio": 1.777010618423938,
+  "exMARS_first": {
+    "exMARS_s": 136.4950599,
+    "aMARS_s": 76.9889146,
+    "throughput_ratio": 1.7729183559628985,
+    "time_saved_pct": 43.5958234265737
+  },
+  "aMARS_first": {
+    "exMARS_s": 136.2728383,
+    "aMARS_s": 76.5338928,
+    "throughput_ratio": 1.780555428640107,
+    "time_saved_pct": 43.83774950697566
+  },
+  "pairs_faster": 1710,
+  "pair_ratio_p10": 1.5403338713560848,
+  "pair_ratio_median": 1.8603285550021147,
+  "pair_ratio_p90": 2.2058380446674573,
+  "archived_cli_differences": []
+}

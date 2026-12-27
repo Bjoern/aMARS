@@ -1,0 +1,8 @@
+__pycache__/
+*.exe
+*.o
+/fast.inc
+/ops.inc
+/sim.c
+/sim_loop.inc
+/benchmarks/run/
