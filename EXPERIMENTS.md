@@ -1,0 +1,103 @@
+# aMARS optimization log
+
+This log records changes to the assembly interpreter. Each experiment
+has its own control and workload. See the [benchmark methods](benchmarks/README.md)
+for hardware, timings and comparisons with other simulators.
+
+## Instruction dispatch and branch prediction
+
+We tested two dispatch tables covering the 13-bit encoding space, with
+specialized handlers for the [128 most frequent encodings](tuning/profile.json).
+Separate dispatch sites let the branch predictor follow each warrior's
+instruction stream. We tried conditional moves for queue wrapping, moving
+wrap code out of line, changing fall-through order, and inlining MOV.I
+stores with separate dispatch sites.
+
+The selected design keeps rare queue wraps and postincrement resets out
+of line and specializes common SPL, DJN and DAT paths. All prototypes
+passed the initial 14,340-round differential test. The screening runs
+used different pair samples, so their times cannot be combined.
+
+## Queue lookahead
+
+During common MOV.I and SPL handlers, aMARS reads the other warrior's
+next queued address into r11. It waits until the current turn finishes
+before reading the instruction at that address, since MOV.I can overwrite
+it. This overlaps a memory load with useful work and preserves turn order.
+
+We also tried explicit prefetch, reusing immediate opcodes, loading both
+operand fields together, extending lookahead to DAT and DJN, and reusing
+a register for predecrement. The last two together came within 0.2% of
+the simpler lookahead in screening, so we kept the simpler version.
+
+| Three-pass median | Without lookahead | With lookahead |
+|---|---:|---:|
+| Simulation only, 118 pairs x 200 rounds | 7.784 s | 7.430 s |
+| Command line including startup, 59 pairs x 300 rounds | 7.212 s | 6.989 s |
+
+Pair scores matched in both tests. We discarded an earlier test because
+its include path selected the C interpreter. The corrected test verified
+the call to the assembly routine in each binary.
+
+## Builds used for external comparisons
+
+The [optimized exMARS comparison](benchmarks/README.md#assembly-vs-optimized-exmars)
+used aMARS with queue lookahead, before queue-wrap tie detection. The
+[fMARS comparison](benchmarks/README.md#fmars) used queue-wrap detection
+before the last-cell cache. These measurements describe the builds tested.
+
+## Quicksilver vs Red Dragon
+
+Quicksilver vs Red Dragon was the only pair where optimized exMARS won
+the original timing comparison. The matchup produced 19 Quicksilver wins, 22 Red Dragon wins and 59 ties.
+In 55 ties, every DAT disappeared while no DIV or MOD remained. exMARS
+could then prove a tie. The original aMARS continued running. In a separate
+trace, disabling this exit in exMARS added 3,688,714 MOV.I instructions.
+
+The first queue-wrap implementation checks for the same condition when a queue
+head wraps. It detected 53 of the ties before timeout. In paired tests
+of this matchup over ten repeats of 100 rounds, the new build took
+234.5 ms against 338.9 ms for the previous assembly build. In a separate
+comparison, it took 236.6 ms against 314.3 ms for optimized exMARS.
+
+The 1,711-pair exMARS benchmark schedule compared the two assembly versions.
+All outcomes matched the earlier run. The new build was faster on 1,452
+pairs and slower on 259. Small per-pair differences can include timing noise.
+
+| Pass | Previous aMARS | With queue-wrap scan |
+|---|---:|---:|
+| 1 | 51.955 s | 50.942 s |
+| 2 | 51.894 s | 50.892 s |
+| 3 | 51.903 s | 50.884 s |
+
+See [every pair ranked by seconds saved](benchmarks/data/gains.csv). The 1.99%
+throughput gain is relative to the previous assembly version. The exMARS comparison used a separate baseline.
+
+## Rechecking the last cell
+
+Only 42 of the 259 slower pairs took longer in all three original passes.
+To isolate the scan cost, we switched scanning on and off in one executable
+over four shuffled passes of those pairs. We then repeated the experiment
+with scanning enabled, switching the new location cache on and off.
+Each comparison used the same placements and alternating block order as
+the full-hill comparison. Negative changes mean less simulation time.
+
+| Group | Scan vs disabled | Cached vs original scan |
+|---|---:|---:|
+| All 259 | +0.041% | -0.043% |
+| 39 with at least 100,000 cell reads per 100 rounds | +0.466% | -0.343% |
+| Other 220 | -0.006% | -0.010% |
+
+The 39 pairs stood out in a separate untimed profile. In 37 of them,
+the scan never proved a tie. Rechecking the last known DAT, DIV or MOD
+reduced the group's elapsed time in each of the four passes. See the
+[259 individual results](benchmarks/data/rechecks.csv). Each percentage column
+compares elapsed time with its own control.
+
+Across the full hill, the cache reduced cell reads for these checks from
+167,937,252 to 113,947,014 (32.1% fewer). Early tie counts and skipped turns matched
+for every pair. All 171,100 round outcomes matched. In one fresh pass, the cached build took 52.978 s against
+53.998 s for aMARS before queue-wrap detection. The original 259 pairs
+gained 0.20% in pooled throughput, though 96 individually took longer.
+The 1.93% full-hill gain and the earlier 1.99% share the same baseline
+version. Neither measures the incremental benefit of the cache alone.

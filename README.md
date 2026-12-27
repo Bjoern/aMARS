@@ -71,34 +71,27 @@ assertions.
 
 ## Performance
 
-On an AMD Ryzen 9 5900X the assembly engine measured **1.777 times the
-simulation throughput** of optimized C exMARS on a 59-warrior 94nop hill.
-Both engines agreed on every measured round. This measurement predates
-the queue-wrap optimization. A second full comparison measured that change
-against the previous aMARS build.
+On an AMD Ryzen 9 5900X, aMARS ran **77.67% more rounds per second than
+optimized exMARS** in a simulation-only test. Both engines agreed on
+every round across all 1,711 pairings of 59 warriors on a 94nop hill.
 
-| Separate experiments | Control | Candidate | More rounds per second |
-|---|---:|---:|---:|
-| Optimized exMARS vs original benchmarked aMARS | 272.768 s | 153.523 s | 77.67% |
-| Previous aMARS vs aMARS with queue-wrap detection | 155.752 s | 152.719 s | 1.99% |
+| Comparison | Rounds per pass | Other simulator | aMARS | aMARS throughput gain |
+|---|---:|---:|---:|---:|
+| [Optimized exMARS](benchmarks/README.md#assembly-vs-optimized-exmars) | 171,100 | 272.768 s | 153.523 s | 77.67% |
+| [fMARS 0.0.207](benchmarks/README.md#fmars) with local DIV/MOD fix | 54,752 | 25.952 s | 15.253 s | 70.1% |
 
-Each row totals three passes of all 1,711 unordered pairs with 100 rounds
-per pair. Timers exclude startup, parsing and core loading. The second
-comparison improved 1,452 pairings and took longer on 259. The figures
-describe this machine and workload. See [measurements, pair scores and
-reproduction instructions](benchmarks/README.md).
+The exMARS times total three passes of simulation only. The fMARS times
+are medians of three passes including core clearing, loading and scoring.
+Both tests excluded startup and Redcode assembly.
 
-The current build remembers where the last scan found a DAT, DIV or MOD.
-Across all 1,711 pairs this reduced cell reads for early tie detection by
-**32.1%**. In a separate single pass, it ran **1.93% more rounds per second**
-than aMARS before queue-wrap detection. All 171,100 outcomes matched.
-The [follow-up measurements](benchmarks/README.md#rechecking-the-last-cell)
-isolate the cost of scanning for the 259 pairs that previously slowed down.
+aMARS and the corrected fMARS matched all 1,711 pair scores from
+[pMARS 0.9.6-dev](benchmarks/README.md#pmars). Unmodified fMARS differed on
+57 pairs. The locally patched pMARS reference took a median of 58.934 s
+on the same 54,752 rounds in a separate run with a different GCC version.
 
-A separate [fMARS comparison](benchmarks/README.md#fmars) used 54,752
-rounds per pass. aMARS took 15.253 s against 25.952 s for a locally
-corrected fMARS 0.0.207, a 70.1% throughput advantage. Unmodified fMARS disagreed with the reference
-on 57 pairs.
+See [benchmark methods and results](benchmarks/README.md) for the test
+setup and [optimization log](EXPERIMENTS.md) for the experiments behind
+the assembly interpreter.
 
 ## How it works
 
