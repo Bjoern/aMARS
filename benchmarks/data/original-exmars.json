@@ -1,0 +1,147 @@
+{
+  "cpu": "AMD Ryzen 9 5900X",
+  "logical_cpu": 6,
+  "compiler": "gcc (x86_64-posix-seh-rev1, Built by MinGW-Builds project) 16.2.0",
+  "units": "seconds per batch",
+  "engines": {
+    "original": "martinus/exMARS f7dbc5e",
+    "fork_exact": "vendor/exmars, early exits disabled",
+    "fork": "vendor/exmars, early exits enabled",
+    "amars": "bb33c0c, hill-specialized"
+  },
+  "score_mismatches_vs_pmars": {
+    "original": {
+      "standard": 0,
+      "nano": 0,
+      "tiny": 0,
+      "limited": 0,
+      "pspace": 27
+    },
+    "fork_exact": {
+      "standard": 0,
+      "nano": 0,
+      "tiny": 0,
+      "limited": 0,
+      "pspace": 0
+    },
+    "fork": {
+      "standard": 0,
+      "nano": 0,
+      "tiny": 0,
+      "limited": 0,
+      "pspace": 0
+    }
+  },
+  "results": {
+    "standard": {
+      "original": [
+        9.1515369,
+        9.2135222,
+        9.2023852
+      ],
+      "fork_exact": [
+        7.558182,
+        7.528777,
+        7.4906967
+      ],
+      "fork": [
+        7.1064395,
+        7.096411,
+        7.0797631
+      ],
+      "amars": [
+        3.7378623,
+        3.7237209,
+        3.7200664
+      ]
+    },
+    "nano": {
+      "original": [
+        0.7616225,
+        0.7015777,
+        0.7507029
+      ],
+      "fork_exact": [
+        0.5473114,
+        0.5369016,
+        0.544243
+      ],
+      "fork": [
+        0.4348928,
+        0.4331615,
+        0.422156
+      ],
+      "amars": [
+        0.2537782,
+        0.2468123,
+        0.2436234
+      ]
+    },
+    "tiny": {
+      "original": [
+        7.6038068,
+        7.5219672,
+        7.5445731
+      ],
+      "fork_exact": [
+        6.1218922,
+        6.1367832,
+        6.0825654
+      ],
+      "fork": [
+        5.7482339,
+        5.7801604,
+        5.5591102
+      ],
+      "amars": [
+        3.0539896,
+        3.0513486,
+        3.0816456
+      ]
+    },
+    "limited": {
+      "original": [
+        1.741587,
+        1.7301839,
+        1.7688955
+      ],
+      "fork_exact": [
+        1.4231892,
+        1.4388128,
+        1.4562188
+      ],
+      "fork": [
+        1.4516289,
+        1.452633,
+        1.4527424
+      ],
+      "amars": [
+        0.6914665,
+        0.6921609,
+        0.6928468
+      ]
+    },
+    "pspace": {
+      "original": [
+        5.6449678,
+        5.6720033,
+        6.0548364
+      ],
+      "fork_exact": [
+        4.9535276,
+        4.924061,
+        5.3710119
+      ],
+      "fork": [
+        4.5714998,
+        4.5861416,
+        4.6252306
+      ],
+      "amars": [
+        2.4990517,
+        2.5127943,
+        2.5043297
+      ]
+    }
+  }
+}

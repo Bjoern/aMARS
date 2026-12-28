@@ -48,6 +48,8 @@ AMD Ryzen 9 5900X (Windows x64, pinned to one logical CPU), MinGW-w64 GCC 16.2.0
 
 The `aMARS` column shows the hill-specialized x86-64 build (4.21× faster than pMARS on Standard; the runtime-sized generic loop runs Standard in 3.877 s). fMARS 0.0.207 builds include a local DIV/MOD fix and do not support P-space.
 
+exMARS here is the bundled [optimized fork](https://github.com/Bjoern/exMARS). Compared with the [original exMARS](benchmarks/hills/README.md#original-exmars) from 2019, aMARS is 2.3–3.0× as fast.
+
 ## Quick Start
 
 Python 3 is only needed to build and test; the compiled `aMARS` executable is standalone.

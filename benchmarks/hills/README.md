@@ -48,6 +48,40 @@ pass. This cannot detect differences that cancel across rounds. Background
 activity, code layout and the short Nano batches can affect small differences.
 See [current timings and mismatch counts](../data/current.json).
 
+## Original exMARS
+
+The exMARS columns in the other tables show the bundled C source, which comes
+from an [optimized fork](https://github.com/Bjoern/exMARS). This separate run
+adds [Martin Ankerl's original](https://github.com/martinus/exMARS/tree/f7dbc5ef962b4b23547b9532f1750dbf1671e8ac)
+from 2019 with the same adapter, compiler and flags. The exact fork has its
+early exits disabled. aMARS is the hill-specialized build. Times are medians of
+three passes in changing engine order ([raw timings](../data/original-exmars.json)).
+
+| Hill | Original (s) | Fork, exact (s) | Fork (s) | aMARS (s) | Fork vs original | aMARS vs original |
+|---|---:|---:|---:|---:|---:|---:|
+| Standard | 9.202 | 7.529 | 7.096 | 3.724 | 1.30× | 2.47× |
+| Nano | 0.751 | 0.544 | 0.433 | 0.247 | 1.73× | 3.04× |
+| Tiny | 7.545 | 6.122 | 5.748 | 3.054 | 1.31× | 2.47× |
+| Eight processes | 1.742 | 1.439 | 1.453 | 0.692 | 1.20× | 2.52× |
+| P-space* | 5.672 | 4.954 | 4.586 | 2.504 | 1.24× | 2.26× |
+
+\* The original differs from pMARS in 27 of 1,378 P-space pairs, so this row
+does not compare identical rounds. All other pair scores match. Two bugs, both
+fixed in the fork, explain every difference:
+
+- With an immediate B operand, it keeps the old B value after the A operand
+  modified the instruction itself. Fixing only this leaves 4 pairs.
+- Its early tie on SPL skips later STP writes. Fixing only this leaves 24.
+
+To build the original from the repository root, point `$original` at a checkout
+of that commit. Add `-DHILL_PSPACE` for the P-space input. The other inputs
+come from run.py, see [Reproduction](#reproduction).
+
+~~~powershell
+gcc -O3 -std=gnu17 -fomit-frame-pointer -fno-strict-aliasing -I $original benchmarks/hills/exhaust_adapter.c $original/pspace.c $original/sim.c -o benchmarks/hill-run/original.exe
+benchmarks/hill-run/original.exe benchmarks/hill-run/current/nano.txt 1
+~~~
+
 ## Expanded instruction handlers
 
 The compact duel loop uses 128 generated handlers per warrior. The expanded
