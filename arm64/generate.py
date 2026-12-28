@@ -14,18 +14,18 @@ def mark(ptr, mask):
     return lines
 
 
-def address(ptr, base, duel, offset=14):
+def address(ptr, base, offset=14):
     # All field loads and predecrements zero-extend to 64 bits.
-    if duel:
-        lines = [f"cell_address {ptr}, {base}, {offset}"]
-    else:
-        lines = [f"add w15, w{offset}, w{offset}, lsl #1", f"add {ptr}, {base}, x15, lsl #1"]
-    return lines + [f"sub x15, {ptr}, x20", f"cmp {ptr}, x0", f"csel {ptr}, x15, {ptr}, hs"]
+    return [f"add {ptr}, {base}, x{offset}, lsl #3", f"sub x15, {ptr}, x20",
+            f"cmp {ptr}, x0", f"csel {ptr}, x15, {ptr}, hs"]
 
 
-def decrement(ptr, off):
-    return ["sub w15, w5, #1", f"ldrh w14, [{ptr}, #{off}]", "subs w14, w14, #1",
-            "csel w14, w15, w14, lo", f"strh w14, [{ptr}, #{off}]"]
+def decrement(ptr, off, duel):
+    # Duels keep the largest field value in w4.
+    last = "w4" if duel else "w15"
+    lines = [] if duel else ["sub w15, w5, #1"]
+    return lines + [f"ldrh w14, [{ptr}, #{off}]", "subs w14, w14, #1",
+                    f"csel w14, {last}, w14, lo", f"strh w14, [{ptr}, #{off}]"]
 
 
 def operand(mode, first, op, trace, duel):
@@ -42,27 +42,29 @@ def operand(mode, first, op, trace, duel):
             lines.append(f"mov {ptr}, x8")
     elif first:
         lines.append("ldrh w14, [x8]")
-        lines += address(ptr, "x8", duel)
+        lines += address(ptr, "x8")
     else:
-        lines += address(ptr, "x8", duel, 10)
+        lines += address(ptr, "x8", 10)
     post = mode in (4, 7)
     off = 2 if mode < 5 else 0
     if mode >= 2:
         if trace:
             lines += mark(ptr, 12 if side else 2)
         if mode in (3, 6):
-            lines += decrement(ptr, off)
+            lines += decrement(ptr, off, duel)
         else:
             lines.append(f"ldrh w14, [{ptr}, #{off}]")
         if post and need:
             lines.append(f"add x17, {ptr}, #{off}")
         if need:
-            lines += address(ptr, ptr, duel)
+            lines += address(ptr, ptr)
     # Save the value before postincrement even when the pointer aliases it.
     if not short and op not in (("jmp", "nop", "jmz", "jmn", "djn") if first
                                 else ("jmp", "nop", "mov", "copy", "ldp")):
         src = "x8" if (mode == 1 and first and not trace and op in ("copy", "mov", "add", "sub", "mul", "div", "mod", "ldp", "stp", "slt")) else ptr
-        lines.append(f"ldr {val}, [{src}]")
+        # MOV.I copies the whole cell.
+        reg = "x11" if op == "copy" and not trace else val
+        lines.append(f"ldr {reg}, [{src}]")
     if post:
         dst = "[x17]" if need else f"[{ptr}, #{off}]"
         lines += ["add w14, w14, #1", "cmp w14, w5", "csel w14, wzr, w14, eq",
@@ -112,7 +114,7 @@ def handler(op, mod, trace, duel):
     elif op in ("djn", "jmz", "jmn"):
         if op == "djn":
             for _, b in pairs:
-                lines += decrement("x10", 2 if b == "b" else 0)
+                lines += decrement("x10", 2 if b == "b" else 0, duel)
         if len(pairs) == 1:
             lines.append(extract("w12", "w12", pairs[0][1]))
         if op == "djn" and len(pairs) == 2:
@@ -207,10 +209,7 @@ def generate(threaded_n=10, cluster=True):
                     body = operand(mode & 7, True, kind, trace, duel)
                     body += operand(mode >> 3, False, kind, trace, duel)
                     if kind == "copy" and not trace:
-                        # MOV.I with immediate A already has its opcode in w13.
-                        if (mode & 7) != 1:
-                            body.append("ldrh w13, [x9, #4]")
-                        body += ["str w11, [x10]", "strh w13, [x10, #4]"]
+                        body.append("str x11, [x10]")
                         body.append(r"next_dispatch_\side" if duel and i in threaded else "b Lnext")
                     elif duel and i in threaded:
                         if op == "dat":
@@ -225,8 +224,8 @@ def generate(threaded_n=10, cluster=True):
                             pairs = fields[mod].split()
                             if op == "djn":
                                 for _, b in pairs:
-                                    body += decrement("x10", 2 if b == "b" else 0)
-                            body += ["ldrh w13, [x23, #4]", "ldrh w10, [x23, #2]"]
+                                    body += decrement("x10", 2 if b == "b" else 0, duel)
+                            body += ["ldrh w15, [x23, #6]", "ldrh w10, [x23, #2]"]
                             if len(pairs) == 1:
                                 body.append(extract("w12", "w12", pairs[0][1]))
                             body.append("step_pc")
@@ -236,7 +235,7 @@ def generate(threaded_n=10, cluster=True):
                                 body.append(f"cmp w12, #{int(op == 'djn')}")
                             cond = "eq" if op == "jmz" else "ne"
                             body += [f"csel x8, x9, x8, {cond}", r"enqueue \tail, x8",
-                                     r"ldrsw x15, [\other_disp, w13, uxtw #2]", r"finish_dispatch_\side"]
+                                     r"finish_dispatch_\side"]
                         else:
                             h = handler(op, mod, trace, duel)
                             if h[-1] == "b Lnext":
@@ -247,20 +246,32 @@ def generate(threaded_n=10, cluster=True):
                         body.append("b " + target)
                     else:
                         if duel:
-                            body += ["lsr w13, w13, #6", r"sub x14, \disp, #576",
+                            body += ["ldrh w13, [x8, #4]", "adr x14, Lops", "lsr w13, w13, #6",
                                      "ldrsw x15, [x14, x13, lsl #2]", r"add x15, \disp, x15", "br x15"]
                         else:
                             body += ["lsr w13, w13, #6", "adr x14, Lops",
                                      "ldrsw x15, [x14, x13, lsl #2]", "add x15, x19, x15", "br x15"]
                     table.append(label(body, w))
+        items = list(bodies.items())
+        if cluster:
+            items.sort(key=lambda kv: weights.get(kv[0], 0), reverse=True)
+        base = "Ldispatch"
+        if duel:
+            # Core cells store handler offsets from Lbase (see duel.S).
+            base = "Lbase"
+            items.sort(key=lambda kv: kv[1] != table[0])
+            items.insert(1, (("sub x8, x8, x20", "ldrh w15, [x8, #6]", "ldrh w10, [x8, #2]",
+                              r"add x15, \disp, x15, lsl #2", "br x15"), "Lsentinel"))
+            # Invalid encodings are rejected before a round.
+            table = [base if target == "Ldie" else target for target in table]
+            table.append("Lsentinel")
         out = []
         for name, entries in [("Lops", handlers), ("Ldispatch", table)]:
             out.append(name + ":")
             for entry in entries:
-                out.append(f"    .long {entry} - Ldispatch")
-        items = list(bodies.items())
-        if cluster:
-            items.sort(key=lambda kv: weights.get(kv[0], 0), reverse=True)
+                out.append(f"    .long {entry} - {base}")
+        if duel:
+            out.append("Lbase:")
         for body, name in items:
             out.append(name + ":")
             out.extend("    " + line for line in body)

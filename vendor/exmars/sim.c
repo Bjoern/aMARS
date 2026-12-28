@@ -155,7 +155,14 @@ int sim_alloc_bufs(mars_t* mars) {
     if (mars->pspaceSize <= 0) mars->pspaceSize = 1;
 
     mars->loadedOpcodeLimit = 0;
+#ifdef AMARS_ARM64
+    /* A process that runs off the end of core finds a cell that rewinds it. */
+    mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * (mars->coresize + 1));
+    if (mars->coreMem)
+        mars->coreMem[mars->coresize] = (insn_t){ .handler = sim_handler(SIM_ENCODINGS) };
+#else
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
+#endif
     mars->queueMem = (insn_t**)malloc(sizeof(insn_t*)*(mars->nWarriors * mars->processes + 1));
     mars->warTab = (w_t*)malloc(sizeof(w_t)*mars->nWarriors);
     mars->pspaces = (pspace_t**)malloc(sizeof(pspace_t*)*mars->nWarriors);
@@ -231,6 +238,9 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 #endif
 
         coreMem[k].in = in;
+#ifdef AMARS_ARM64
+        coreMem[k].handler = sim_handler(in);
+#endif
         coreMem[k].a = code[i].a;
         coreMem[k].b = code[i].b;
     }
@@ -238,6 +248,15 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 }
 
 
+
+#ifdef AMARS_ARM64
+void
+sim_index_core(mars_t *mars)
+{
+    for (u32_t i = 0; i < mars->coresize; ++i)
+        mars->coreMem[i].handler = sim_handler(mars->coreMem[i].in);
+}
+#endif
 
 /*---------------------------------------------------------------
  * P-Space management.
@@ -650,7 +669,7 @@ popcount64(unsigned long long x)
 #ifndef AMARS_ASSEMBLY
 #define TRACE_STRIDE 1
 #else
-#define TRACE_STRIDE 6
+#define TRACE_STRIDE sizeof(insn_t)
 #include <stddef.h>
 _Static_assert(sizeof(sim_trace_t)==60 && offsetof(sim_trace_t, unique_exec)==20 &&
                offsetof(sim_trace_t, total_writes)==40 && offsetof(sim_trace_t, active_span)==56,

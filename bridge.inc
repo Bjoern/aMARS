@@ -1,6 +1,11 @@
 /* Shared core, warrior and P-space layouts for both assembly engines. */
 #include <stddef.h>
-_Static_assert(sizeof(insn_t)==6 && offsetof(insn_t,in)==4 &&
+#ifdef AMARS_ARM64
+_Static_assert(sizeof(insn_t)==8 && offsetof(insn_t,handler)==6, "assembly layout mismatch");
+#else
+_Static_assert(sizeof(insn_t)==6, "assembly layout mismatch");
+#endif
+_Static_assert(offsetof(insn_t,in)==4 &&
                offsetof(insn_t,a)==0 && offsetof(insn_t,b)==2 &&
                sizeof(w_t)==48 && offsetof(w_t,tail)==0 &&
                offsetof(w_t,head)==8 && offsetof(w_t,nprocs)==16 &&
@@ -37,7 +42,8 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
 #ifdef AMARS_PREPARED
     limit = mars->loadedOpcodeLimit;
 #endif
-    if (!limit) {
+    const int scan = !limit;
+    if (scan) {
         limit = 1;
         for (unsigned i = 0; i < coresize; ++i) {
             core[i].in &= iMASK;
@@ -48,6 +54,10 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         snprintf(mars->errmsg, sizeof mars->errmsg, "invalid Redcode instruction");
         return -1;
     }
+
+#ifdef AMARS_ARM64
+    if (scan && nwar == 2) sim_index_core(mars);
+#endif
 
     /* Reverse queue slices, one spare slot, circular list of survivors. */
     insn_t *CoreEnd = core + coresize;

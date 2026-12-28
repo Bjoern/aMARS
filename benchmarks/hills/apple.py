@@ -11,6 +11,9 @@ here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parents[1]))
 from build import ARM64, build, prepare
 
+# Older engines use 6-byte cells and build from their own source trees.
+PREVIOUS = "625e771"
+TUNING = "0130792"  # apple_tune.py rewrites the first dual-loop engine
 hills = {"standard": "94top50", "nano": "nanobm07", "tiny": "tinybm04",
          "limited": "94top50", "pspace": "psptop50"}
 parser = argparse.ArgumentParser(description=__doc__)
@@ -18,7 +21,7 @@ parser.add_argument("--hill", choices=hills, help="Run just one hill")
 parser.add_argument("--trials", type=int, default=4)
 parser.add_argument("--exact", action="store_true", help="Disable early tie detection in both engines")
 parser.add_argument("--tune", action="store_true", help="Include the M1 optimization experiments")
-parser.add_argument("--baseline", action="store_true", help="Include the original ARM64 duel engine")
+parser.add_argument("--baseline", action="store_true", help="Include the original and 6-byte-cell ARM64 duel engines")
 parser.add_argument("--fmars", type=Path, help="Unmodified fMARS 0.0.207 source directory")
 parser.add_argument("--guile", default="guile", help="Guile 3 executable for fMARS")
 args = parser.parse_args()
@@ -47,7 +50,18 @@ results = {"compiler": sp.check_output(["gcc", "--version"], text=True).splitlin
 prepare()
 native = ["exMARS", "aMARS"]
 if args.baseline:
-    native.insert(1, "baseline")
+    native[1:1] = ["baseline", "previous"]
+
+    def run_old(revision, code, *values):
+        """Run Python code against the build script of an earlier revision."""
+        tree = out / "source" / revision
+        if not tree.exists():
+            tree.mkdir(parents=True)
+            archive = sp.check_output(["git", "archive", revision], cwd=here.parents[1])
+            sp.run(["tar", "-x", "-C", tree], input=archive, check=True)
+        sp.run([sys.executable, "-c", "import sys; sys.path[:0]=['.','benchmarks/hills']; "
+                "from build import build, prepare; prepare(); " + code, *map(str, values)],
+               cwd=tree, check=True)
 if args.fmars:
     from apple_fmars import build_fmars
     suites = {"tiny" if h == "tiny" else "standard" for h in hills if h != "pspace"}
@@ -60,8 +74,12 @@ for pspace in sorted({h == "pspace" for h in hills}):
         flags.append("-DHILL_PSPACE")
     for engine in native:
         binary = engine + ("-pspace" if pspace else "")
-        extra = ["-DAMARS_ARM_BASELINE"] if engine == "baseline" else []
-        build(str(out / binary), here / "exhaust_adapter.c", engine != "exMARS", flags=flags+extra)
+        if engine in ("baseline", "previous"):
+            extra = ["-DAMARS_ARM_BASELINE"] if engine == "baseline" else []
+            run_old(PREVIOUS, "build(sys.argv[1], 'benchmarks/hills/exhaust_adapter.c', True, flags=sys.argv[2:])",
+                    out / binary, *flags, *extra)
+        else:
+            build(str(out / binary), here / "exhaust_adapter.c", engine != "exMARS", flags=flags)
 
 for hill, suite in hills.items():
     data = (inputs / (suite + ".txt")).read_bytes()
@@ -76,9 +94,12 @@ for hill, suite in hills.items():
     if args.fmars and hill != "pspace":
         paths["fMARS"] = out / ("fmars-tiny" if hill == "tiny" else "fmars-standard") / "fmars"
     if args.tune:
-        from apple_tune import build_variants
         cells, _, procs, _, _ = map(int, data.splitlines()[0].split())
-        paths.update(build_variants(out, hill, cells, procs))
+        run_old(TUNING, "from pathlib import Path; from apple_tune import build_variants; "
+                "build_variants(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))",
+                out, hill, cells, procs)
+        paths.update({name: out / (hill + "-" + name) for name in
+                      ("fixed", "half", "madd", "flat", "ahead", "dual", "dualfixed", "dualahead")})
     engines = list(paths)
     rows = results["runs"][hill] = []
     for trial in range(args.trials):

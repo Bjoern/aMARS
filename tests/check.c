@@ -91,7 +91,8 @@ int main(void) {
                 digest(w->pred - m->warTab);
                 insn_t **q = w->head;
                 for (j = 0; j < w->nprocs; ++j) {
-                    digest(*q - m->coreMem);
+                    /* The ARM64 duel can queue the end of core for cell zero. */
+                    digest((*q - m->coreMem) % m->coresize);
                     if (++q == m->queueMem + (2*DUEL_PROCS+1)) q = m->queueMem;
                 }
                 if (q != w->tail) return 7;

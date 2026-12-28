@@ -1,49 +1,37 @@
-#ifdef AMARS_ARM_BASELINE
-#define DUEL
-#include "engine.S"
-#else
 /* Each player owns fixed queue and process-count registers for the entire duel.
    x2 = &warTab[1] (player A); player B is always x2 - 48 (&warTab[0]).
-   x19 = LdispatchA, x22 = LdispatchB, w24 = A.nprocs, w25 = B.nprocs,
+   x19 = LbaseA, x22 = LbaseB, w4 = core size - 1, w24 = A.nprocs, w25 = B.nprocs,
    x26/x27 = A head/tail, x28/x21 = B head/tail, x23 = preloaded next PC,
    w3 = remaining full cycles (decremented only on player B's turn).
-   Local spill slots: [sp, #80] = pspacesOrigin, [sp, #88] = last blocker cell. */
+   Local spill slots: [sp, #80] = pspacesOrigin, [sp, #88] = last blocker cell.
+
+   Bytes 6-7 of a core cell hold its handler's offset from Lbase in words.
+   Both players' handlers have the same layout, so one offset serves both.
+   MOV.I copies all eight bytes and no other instruction changes the opcode.
+   Offset zero is DAT.F $0,$0, which keeps cleared core valid.
+
+   The cell after core dispatches to Lsentinel. Falling through the last
+   cell can queue that address, which means cell zero. */
 #define ENTRY arm_duel
 #define FRAME_EXTRA 16
 #include "frame.h"
-#ifndef AMARS_SHIFT_ADD
     str x4, [sp, #80]
-    mov x4, #6
-#endif
+    sub w4, w5, #1
     lsr w3, w3, #1
-    mov w20, #6
-    mul w20, w20, w5
-    adr x19, LdispatchA
-    adr x22, LdispatchB
+    lsl w20, w5, #3
+    adr x19, LbaseA
+    adr x22, LbaseB
     ldp x27, x26, [x2]
     ldr w24, [x2, #16]
     ldp x21, x28, [x2, #-48]
     ldr w25, [x2, #-32]
-    sub x14, x0, #6
+    sub x14, x0, #8
     str x14, [sp, #88]
     ldr x23, [x26]
 
-.macro cell_address dst, base, field
-#ifdef AMARS_SHIFT_ADD
-    add w15, w\field, w\field, lsl #1
-    add \dst, \base, x15, lsl #1
-#else
-    madd \dst, x\field, x4, \base
-#endif
-.endm
-
 .macro load_space side_off
-#ifdef AMARS_SHIFT_ADD
-    ldr x15, [x4, #\side_off]
-#else
     ldr x16, [sp, #80]
     ldr x15, [x16, #\side_off]
-#endif
 .endm
 
 .macro enqueue tail, reg=x8
@@ -63,12 +51,17 @@
     add \other_head, \other_head, #8
     cmp \other_head, x1
     b.eq Lwrap\other
-    add x15, \other_disp, x15
+    add x15, \other_disp, x15, lsl #2
     br x15
+.if \is_b == 0
+    // Match the size of player B's cycle check. Never executed.
+    nop
+    nop
+.endif
 .endm
 
 .macro dispatch_other_\side
-    ldrh w13, [x23, #4]
+    ldrh w15, [x23, #6]
     ldrh w10, [x23, #2]
 .if \is_b
     subs w3, w3, #1
@@ -76,50 +69,40 @@
 .endif
     mov x8, x23
     ldr x23, [\head]
-    ldrsw x15, [\other_disp, w13, uxtw #2]
     add \other_head, \other_head, #8
     cmp \other_head, x1
     b.eq Lwrap\other
-    add x15, \other_disp, x15
+    add x15, \other_disp, x15, lsl #2
     br x15
 .endm
 
 .macro next_dispatch_\side
-    ldrh w13, [x23, #4]
+    ldrh w15, [x23, #6]
     ldrh w10, [x23, #2]
-    add x14, x8, #6
-    sub x16, x14, x20
-    cmp x14, x0
-    csel x14, x16, x14, eq
+    add x14, x8, #8
     enqueue \tail, x14
-    ldrsw x15, [\other_disp, w13, uxtw #2]
     finish_dispatch_\side
 .endm
 
 .macro jump_dispatch_\side
-    ldrh w13, [x23, #4]
+    ldrh w15, [x23, #6]
     ldrh w10, [x23, #2]
     enqueue \tail, x9
-    ldrsw x15, [\other_disp, w13, uxtw #2]
     finish_dispatch_\side
 .endm
 
 .macro die_dispatch_\side
-    ldrh w13, [x23, #4]
+    ldrh w15, [x23, #6]
     ldrh w10, [x23, #2]
     subs \nprocs, \nprocs, #1
     b.eq Ldead\side
-    ldrsw x15, [\other_disp, w13, uxtw #2]
     finish_dispatch_\side
 .endm
 
 .macro split_dispatch_\side
-    ldrh w13, [x23, #4]
+    ldrh w15, [x23, #6]
     ldrh w10, [x23, #2]
-    add x14, x8, #6
-    sub x16, x14, x20
-    cmp x14, x0
-    csel x14, x16, x14, eq
+    add x14, x8, #8
     enqueue \tail, x14
     cmp \nprocs, w6
     b.hs 9f
@@ -128,7 +111,6 @@
 9:
     cmp \nprocs, w3
     b.hs Lfull\side
-    ldrsw x15, [\other_disp, w13, uxtw #2]
     finish_dispatch_\side
 .endm
 
@@ -141,10 +123,9 @@ Lturn\side:
     cmp \head, x1
     b.eq Lwrap\side
 Lcommit\side:
-    ldrh w13, [x8, #4]
+    ldrh w15, [x8, #6]
     ldrh w10, [x8, #2]
-    ldrsw x15, [\disp, w13, uxtw #2]
-    add x15, \disp, x15
+    add x15, \disp, x15, lsl #2
     br x15
 
 Lskip\side:
@@ -202,7 +183,7 @@ Lscan\side:
     lsr w15, w15, #9
     cmp w15, #13
     b.hs Lwrap_save\side
-    add x14, x14, #6
+    add x14, x14, #8
     cmp x14, x0
     b.lo Lscan\side
     sub \head, \head, #8
@@ -228,4 +209,14 @@ Lsave:
     restore_frame
     .cfi_endproc
     END_SYM(ENTRY)
-#endif
+
+/* const int32_t *arm_dispatch(int player): byte offsets from Lbase by
+   encoding, then the offset of Lsentinel. */
+HIDDEN_SYM(arm_dispatch)
+SYM(arm_dispatch):
+    adr x1, LdispatchA
+    adr x2, LdispatchB
+    cmp w0, #0
+    csel x0, x1, x2, eq
+    ret
+    END_SYM(arm_dispatch)

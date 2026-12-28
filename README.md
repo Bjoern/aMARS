@@ -10,7 +10,7 @@ aMARS runs the entire Redcode execution loop—duels, multiwarrior battles, P-sp
 
 ## Why choose aMARS?
 
-* **Fastest emulator tested**: **1.63× faster than exMARS** and **1.39× faster than fMARS** on the Standard hill on Apple M1; **1.81× / 1.74× / 3.96× faster** than exMARS / fMARS / pMARS on Ryzen 9 5900X.
+* **Fastest emulator tested**: **1.82× faster than exMARS** and **1.54× faster than fMARS** on the Standard hill on Apple M1; **1.81× / 1.74× / 3.96× faster** than exMARS / fMARS / pMARS on Ryzen 9 5900X.
 * **Complete ICWS '94 in assembly**: Full P-space (`LDP`/`STP` with `PIN`), multiwarrior melee, and solo execution tracing—unlike fMARS, there are no missing P-space features or hill restrictions.
 * **Drop-in replacement**: Familiar pMARS/exMARS command-line options plus a thread-safe C library (`libamars`), Python module, and Ruby module with zero runtime dependencies.
 * **One binary for every hill**: Run Standard, Tiny, Nano, limited-process, and P-space hills from the same executable via `-s`, `-p`, and `-c`.
@@ -22,17 +22,17 @@ Both tables report **median seconds per pass** on a single thread (lower is bett
 
 ### Apple Silicon cross-engine comparison
 
-Apple M1, Apple Clang 21.0.0, four alternating passes ([raw timings](benchmarks/data/apple-m1-final.json), [M1 experiment log](APPLE.md)):
+Apple M1, Apple Clang 21.0.0, four alternating passes ([raw timings](benchmarks/data/apple-m1-wide.json), [M1 experiment log](APPLE.md)):
 
 | Hill | Rounds | exMARS (s) | fMARS (s) | aMARS (s) | vs exMARS | vs fMARS |
 |---|---:|---:|---:|---:|---:|---:|
-| Standard | 13,688 | 5.983 | 5.080 | **3.663** | **+63.4% (1.63×)** | **+38.5% (1.39×)** |
-| Nano | 173,950 | 0.322 | 0.360 | **0.223** | **+45.6% (1.46×)** | **+58.9% (1.59×)** |
-| Tiny | 120,000 | 4.903 | 4.250 | **2.958** | **+65.8% (1.66×)** | **+44.6% (1.45×)** |
-| Eight processes | 13,688 | 1.058 | 0.929 | **0.713** | **+47.6% (1.48×)** | **+31.3% (1.31×)** |
-| P-space | 11,024 | 3.951 | — | **2.265** | **+74.7% (1.75×)** | — |
+| Standard | 13,688 | 5.636 | 4.749 | **3.100** | **+82.0% (1.82×)** | **+53.5% (1.54×)** |
+| Nano | 173,950 | 0.302 | 0.339 | **0.198** | **+53.6% (1.54×)** | **+70.6% (1.71×)** |
+| Tiny | 120,000 | 4.477 | 3.940 | **2.447** | **+83.4% (1.83×)** | **+61.0% (1.61×)** |
+| Eight processes | 13,688 | 0.978 | 0.854 | **0.589** | **+66.0% (1.66×)** | **+45.1% (1.45×)** |
+| P-space | 11,024 | 3.677 | — | **1.916** | **+91.8% (1.92×)** | — |
 
-Throughput gains are medians of the four within-pass ratios. Compared to the original ARM64 port, the current dual-loop engine adds 23–40% across the five hills.
+Throughput gains are medians of the four within-pass ratios. Compared to the original ARM64 port, the current engine adds 30–54% across the five hills.
 
 ### x86-64 cross-engine comparison
 
@@ -141,7 +141,7 @@ See [solo trace benchmarks](benchmarks/README.md#solo-tracing) (50–65% more tr
 * **[benchmarks/README.md](benchmarks/README.md)** & **[benchmarks/hills/README.md](benchmarks/hills/README.md)** — Hill workloads, measurement methodology, specialization, and solo-trace numbers.
 * **[LIBRARY.md](LIBRARY.md)** — Native C API, thread-safe contexts, and Python/Ruby module usage.
 
-Run `python3 test.py` (or `py -3 test.py`) after building to verify assembly vs. C across 32,260 exact rounds, runtime sizing, solo tracing, early ties, pMARS compatibility, and library exports. Build a standalone C reference binary with `python3 build.py --reference`.
+Run `python3 test.py` (or `py -3 test.py`) after building to verify assembly vs. C across 32,260 exact rounds, runtime sizing, solo tracing, early ties (including 200,000 random matches with and without the shortcut), pMARS compatibility, and library exports. Build a standalone C reference binary with `python3 build.py --reference`.
 
 ## Credits and license
 

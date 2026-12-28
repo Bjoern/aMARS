@@ -7,19 +7,23 @@ that fMARS 0.0.207 has no P-space execution support. Apple Clang 21.0.0
 compiled native arm64 binaries with `-O3 -fomit-frame-pointer -fno-strict-aliasing`.
 macOS scheduled the thread without CPU pinning.
 
-| Hill | Rounds per pass | Original (s) | New (s) | exMARS (s) | fMARS (s) | vs original | vs exMARS | vs fMARS |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Standard | 13,688 | 4.791 | 3.663 | 5.983 | 5.080 | +31.4% | +63.4% | +38.5% |
-| Nano | 173,950 | 0.273 | 0.223 | 0.322 | 0.360 | +22.8% | +45.6% | +58.9% |
-| Tiny | 120,000 | 3.997 | 2.958 | 4.903 | 4.250 | +34.7% | +65.8% | +44.6% |
-| Eight processes | 13,688 | 1.003 | 0.713 | 1.058 | 0.929 | +39.8% | +47.6% | +31.3% |
-| P-space | 11,024 | 3.147 | 2.265 | 3.951 | — | +39.5% | +74.7% | — |
+| Hill | Rounds per pass | Original (s) | Previous (s) | New (s) | exMARS (s) | fMARS (s) | vs original | vs previous | vs exMARS | vs fMARS |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Standard | 13,688 | 4.492 | 3.434 | 3.100 | 5.636 | 4.749 | +45.3% | +11.0% | +82.0% | +53.5% |
+| Nano | 173,950 | 0.257 | 0.213 | 0.198 | 0.302 | 0.339 | +30.0% | +7.7% | +53.6% | +70.6% |
+| Tiny | 120,000 | 3.669 | 2.721 | 2.447 | 4.477 | 3.940 | +50.2% | +11.0% | +83.4% | +61.0% |
+| Eight processes | 13,688 | 0.908 | 0.635 | 0.589 | 0.978 | 0.854 | +54.2% | +8.0% | +66.0% | +45.1% |
+| P-space | 11,024 | 2.924 | 2.107 | 1.916 | 3.677 | — | +52.3% | +10.0% | +91.8% | — |
 
 Times are seconds per full pass, reported as medians of four
 passes with the engine order reversed on alternating passes. Throughput
 gains use the median of the four within-pass time ratios.
-The baseline is the original Apple Silicon port rebuilt alongside the new
-engine. See the [final timings](benchmarks/data/apple-m1-final.json),
+Original is the first Apple Silicon port. Previous is the dual-loop engine
+with 6-byte core cells at 625e771. Both were rebuilt alongside the new
+engine. fMARS used the binaries generated for the preceding measurement.
+The laptop ran on AC power with Low Power Mode off.
+See the [final timings](benchmarks/data/apple-m1-wide.json),
+[dual-loop engine](benchmarks/data/apple-m1-final.json),
 [intermediate two-loop build](benchmarks/data/apple-m1-duel.json) and
 [original four-pass measurement](benchmarks/data/apple-m1.json).
 
@@ -101,6 +105,42 @@ Key takeaways on Apple M1 (Firestorm):
   - Unsigned 16-bit `ldrh` dispatch tables halved table footprint (74 KB to 37 KB) but cost 2.5–5.4% because `add x15, disp, x15, lsl #2` adds a cycle on the dispatch critical path.
   - Folding non-threaded `DJN`/`JMZ`/`JMN` into a single branchless `Lenqueue` merged taken (`Ljump`) and fallthrough (`Lnext`) branch histories, costing ~7% on Eight processes and ~4% on P-space.
 
+### Eight-byte core cells
+
+The second-round results above describe an engine with 6-byte cells. Each
+turn loaded the opcode, then its handler offset from a 37 KB table. The
+current engine pads cells to eight bytes and keeps the offset in the cell.
+The changes were screened cumulatively against the 6-byte engine in one
+session with two passes per build, reversed order and matching pair scores.
+Differences around 1% are within the noise.
+
+| Cumulative change | Standard | Nano | Tiny | Eight processes | P-space | Geomean |
+|---|---:|---:|---:|---:|---:|---:|
+| 8-byte cells, one load and store for MOV.I | +1.6% | +1.3% | +1.1% | +1.6% | +1.7% | +1.5% |
+| + Handler offset stored in the cell | +7.9% | +7.0% | +7.6% | +4.5% | +6.1% | +6.6% |
+| + Sentinel cell after core | +11.3% | +7.8% | +11.1% | +8.3% | +10.4% | +9.8% |
+
+These screening runs were on battery power. The table at the top of this
+page is a separate four-pass run on AC power.
+
+- Only MOV.I changes an opcode, and it copies all eight bytes, so the offset
+  always matches the instruction. Loading a warrior fills it in. Raw callers
+  of `sim_mw` get it from the validation scan.
+- One offset serves both players because their handlers have the same layout.
+  Two instructions that never execute pad player A's dispatch to the size of
+  player B's cycle check. `tests/survival.c` compares both tables.
+- Shifted adds replace `madd` for addressing. This frees a register for the
+  largest field value, which predecrements use when they wrap.
+- The cell after core holds the offset of a handler that moves the process to
+  cell zero and dispatches again. Sequential execution no longer checks for
+  the end of core. A queue can hold that address when a round stops.
+- Raising the number of threaded encodings from 10 to 24, specialized
+  encodings from 128 to 512, or both changed the geomean by -0.5% to +0.5%.
+  The earlier settings remain.
+
+The multiwarrior and solo loops use the same cells but still dispatch
+through a table. The x86-64 engines keep 6-byte cells.
+
 ## Native fMARS
 
 The [build helper](benchmarks/hills/apple_fmars.py) generates C from fMARS 0.0.207 in an
@@ -135,8 +175,11 @@ Guile 3 on PATH, or use `--guile /path/to/guile`. Omit `--fmars` to skip
 that dependency. The standard command writes `benchmarks/hill-run/apple/results.json`.
 Use `--exact` without fMARS to disable early termination.
 
+`--baseline` builds the original and previous engines from commit 625e771
+in the local Git history.
+
 Run `python3 benchmarks/hills/apple.py --tune --trials 2` to rebuild the
-experimental variants and compare them with the baseline, current build
-and exMARS. Results and generated assembly go to `benchmarks/hill-run/apple-tuning/`.
+first-round variants from commit 0130792 and compare them with the older
+engines, the current build and exMARS. Results and generated assembly go to `benchmarks/hill-run/apple-tuning/`.
 Add `--hill nano` for a faster check of all variants on a single workload.
 The fixed-size experimental binaries are valid only for their own input hill.

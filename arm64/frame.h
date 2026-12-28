@@ -25,7 +25,7 @@
     ret
 .endm
 .macro step_pc
-    add x8, x8, #6
+    add x8, x8, #8
     sub x14, x8, x20
     cmp x8, x0
     csel x8, x14, x8, eq

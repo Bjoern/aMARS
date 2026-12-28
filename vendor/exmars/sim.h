@@ -60,10 +60,24 @@ static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsi
     return limit;
 }
 
+#ifdef AMARS_ARM64
+/* Handler offsets by encoding, then the one for the cell after core. */
+#define SIM_ENCODINGS ((EX_STP + 1u) << opPOS)
+extern const s32_t *arm_dispatch(int player);
+static inline u16_t sim_handler(unsigned in)
+{
+    return in <= SIM_ENCODINGS ? (u16_t)(arm_dispatch(0)[in] >> 2) : 0;
+}
+/* Call after writing opcodes to coreMem directly, before a prepared round.
+ * sim_load_warrior does this for the cells it loads, sim_mw for all core. */
+void sim_index_core(mars_t *mars);
+#endif
+
 #endif
 
 #ifdef AMARS_PREPARED
-/* Only for fresh cores populated exclusively from the classified code.
+/* Only for fresh cores populated exclusively from the classified code
+ * by sim_load_warrior.
  * Scope the proof to one call. Raw sim_mw callers may freely edit core. */
 static inline int sim_loaded_round(mars_t *mars, const field_t *starts,
                                    u32_t *deaths, unsigned limit)

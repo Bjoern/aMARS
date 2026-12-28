@@ -100,7 +100,21 @@ static void check_boundaries(void) {
     sim_free_bufs(m);
 }
 
+#ifdef AMARS_ARM64
+/* A cell stores one handler offset for both players. */
+static void check_handlers(void) {
+    const s32_t *a=arm_dispatch(0), *b=arm_dispatch(1);
+    REQUIRE(a!=b && a[0]==0);
+    for (unsigned i=0;i<=SIM_ENCODINGS;++i)
+        REQUIRE(a[i]==b[i] && a[i]>=0 && a[i]%4==0 && a[i]/4<=0xffff);
+    REQUIRE(a[SIM_ENCODINGS]);
+}
+#endif
+
 int main(void) {
+#ifdef AMARS_ARM64
+    check_handlers();
+#endif
     check_boundaries();
     check_prepared();
     mars_t *m=calloc(1,sizeof *m);
