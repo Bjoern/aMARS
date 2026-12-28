@@ -172,6 +172,7 @@ def specialize(labels):
             numbers[pair] = len(order)
             order.append(pair)
         cells.append(numbers[pair])
+    cells.append(len(order))  # the sentinel cells after core
     Path("numbers.inc").write_text(",".join(map(str, cells))+"\n")
     emit_fast(compact, labels, "fast.inc", [c for c, _ in order])
     emit_fast(hot, labels, "expanded.inc", [e for _, e in order])
@@ -195,6 +196,7 @@ def emit_fast(hot, labels, filename, table):
     out = [r".macro fast n,other,otherhead,tail", 'tables', ".balign 64",r"fasttable\n:"]
     for i in table:
         out.append("  .quad "+("decode" if i is None else f"hot{i}_")+suffix)
+    out.append("  .quad sentinel"+suffix)
     out.append(".text")
     for i in sorted(hot):
         op = i>>9

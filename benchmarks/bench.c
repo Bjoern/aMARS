@@ -13,6 +13,7 @@ extern s32_t compute_positions(s32_t,mars_t*);
 extern int asm_sim_mw(mars_t*,const field_t*,u32_t*);
 /* Also stores the handler numbers, which the C engine ignores. */
 extern int asm_sim_load_warrior(mars_t*,u32_t,const insn_t*,u32_t);
+extern int asm_sim_alloc_bufs(mars_t*);
 #define REQUIRE(x) do { if (!(x)) {fprintf(stderr,"failed at line %d: %s\n",__LINE__,#x); exit(2);} } while(0)
 enum { N=59, R=100, BLOCK=10 };
 static warrior_t pool[N];
@@ -69,6 +70,12 @@ int main(int argc,char **argv){
     mars_t *m=init(7,args);
     REQUIRE(m && m->nWarriors==2 && m->cycles==80000 && m->earlyExit &&
         m->processes==8000 && m->coresize==8000 && m->minsep==100 && m->fixedPosition==4000);
+    /* The assembly needs its sentinel cells after core. The C engine
+       allocates none, so let the assembly's own allocator supply the core. */
+    mars_t own=*m;
+    REQUIRE(asm_sim_alloc_bufs(&own));
+    free(m->coreMem);
+    m->coreMem=own.coreMem;
     for(int i=0;i<N;i++){
         warrior_struct *w=calloc(1,sizeof *w);
         REQUIRE(w && !assemble_warrior(m,argv[i+1],w));

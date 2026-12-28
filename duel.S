@@ -494,14 +494,10 @@ ready\id:
    Set cached if the handler left r11 alone. */
 .macro finish_next n,other,head,tail,cached=0
     add rbx,8
-    cmp rbx,r12
-    je wrapip\n
     queue_dispatch \n,\other,\head,\tail,\cached
 .endm
 .macro finish_skip n,other,head,tail,cached=0
     add rbx,16
-    cmp rbx,r12
-    jae wrapskip\n
     queue_dispatch \n,\other,\head,\tail,\cached
 .endm
 .macro finish_jump n,other,head,tail,cached=0
@@ -525,16 +521,12 @@ ready\id:
     mov [r9],r10
     copied_next \other,\head
     add rbx,8
-    cmp rbx,r12
-    je wrapip\n
     queue_dispatch \n,\other,\head,\tail,1
 .endm
 
 .macro fast_split n,other,head,tail
     /* Reuse the full SPL implementation when early ties are possible. */
     add rbx,8
-    cmp rbx,r12
-    je 4f
 #ifdef VARIABLE_PROCS
     cmp ebp,[rsp+limit]
 #else
@@ -583,8 +575,6 @@ decode\n:
 .p2align 5
 next\n:
     add rbx,8
-    cmp rbx,r12
-    je wrapip\n
 enqueue\n:
     queue_dispatch \n,\other,\otherhead,\tail
 done\n:
@@ -595,18 +585,21 @@ done\n:
     .endif
 fetch\other:
     fetch \other,\otherhead
-wrapip\n:
+/* Falling off the end of core queues the address of a sentinel cell. Rewind
+   and start the turn again. r11 already belongs to the next turn. */
+sentinel\n:
     wrap_ip
-    jmp enqueue\n
+    movzx eax,word ptr [rbx+6]
+    lea rdx,[rip+fasttable\n]
+    mov rdx,[rdx+rax*8]
+    movzx ecx,word ptr [rbx+2]
+    address r9,rbx
+    jmp rdx
 
     decode_operands \n
 
 split\n:
     add rbx,8
-    cmp rbx,r12
-    jb 1f
-    wrap_ip
-1:
     mov [r13+\tail],rbx
     advance \tail
 #ifdef VARIABLE_PROCS
@@ -644,14 +637,9 @@ die\n:
 lost\n:
     mov eax,\n
     jmp finish
-wrapskip\n:
-    sub rbx,16          /* the core may hold a single cell */
 skip\n:
-    add rbx,8
-    cmp rbx,r12
-    jb next\n
-    wrap_ip
-    jmp next\n
+    add rbx,16
+    jmp enqueue\n
 copy\n:
     mov [r9],r10
     jmp next\n

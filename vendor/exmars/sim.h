@@ -63,6 +63,7 @@ static inline unsigned sim_opcode_limit(unsigned limit, const insn_t *code, unsi
 #ifdef AMARS_ARM64
 /* Handler offsets by encoding, then the one for the cell after core. */
 #define SIM_ENCODINGS ((EX_STP + 1u) << opPOS)
+#define SIM_SENTINELS 1
 extern const s32_t *arm_dispatch(int player);
 static inline u16_t sim_handler(unsigned in)
 {
@@ -72,12 +73,13 @@ static inline u16_t sim_handler(unsigned in)
  * sim_load_warrior does this for the cells it loads, sim_mw for all core. */
 void sim_index_core(mars_t *mars);
 #elif defined(AMARS_ASSEMBLY)
-/* Duel handler numbers by encoding. */
+/* Duel handler numbers by encoding, then the one for the cells after core. */
 #define SIM_ENCODINGS ((EX_STP + 1u) << opPOS)
-extern const u16_t sim_handler_numbers[SIM_ENCODINGS];
+#define SIM_SENTINELS 2 /* a skip in the last cell reaches the second one */
+extern const u16_t sim_handler_numbers[SIM_ENCODINGS + 1];
 static inline u16_t sim_handler(unsigned in)
 {
-    return in < SIM_ENCODINGS ? sim_handler_numbers[in] : 0;
+    return in <= SIM_ENCODINGS ? sim_handler_numbers[in] : 0;
 }
 /* Call after writing opcodes to coreMem directly, before a prepared round.
  * sim_load_warrior does this for the cells it loads, sim_mw for all core. */

@@ -169,11 +169,12 @@ int sim_alloc_bufs(mars_t* mars) {
     if (mars->pspaceSize <= 0) mars->pspaceSize = 1;
 
     mars->loadedOpcodeLimit = 0;
-#ifdef AMARS_ARM64
+#ifdef AMARS_ASSEMBLY
     /* A process that runs off the end of core finds a cell that rewinds it. */
-    mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * (mars->coresize + 1));
+    mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * (mars->coresize + SIM_SENTINELS));
     if (mars->coreMem)
-        mars->coreMem[mars->coresize] = (insn_t){ .handler = sim_handler(SIM_ENCODINGS) };
+        for (u32_t i = 0; i < SIM_SENTINELS; ++i)
+            mars->coreMem[mars->coresize + i] = (insn_t){ .handler = sim_handler(SIM_ENCODINGS) };
 #else
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
 #endif
@@ -269,7 +270,7 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 
 
 #if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
-const u16_t sim_handler_numbers[SIM_ENCODINGS] = {
+const u16_t sim_handler_numbers[SIM_ENCODINGS + 1] = {
 #include "numbers.inc"
 };
 #endif
