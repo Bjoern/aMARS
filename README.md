@@ -64,7 +64,7 @@ python3 test.py
 
 The ARM64 engine uses runtime hill sizes for all workloads—pass `-s`, `-p`, and `-c` at runtime.
 
-### Linux (x86-64)
+### Linux (x86-64, ARM64)
 
 Requires Python 3 and GCC (`build-essential` on Debian/Ubuntu).
 
@@ -73,6 +73,8 @@ python3 build.py
 ./aMARS -r 100 -F 4000 examples/copy.red examples/split.red
 python3 test.py
 ~~~
+
+On 64-bit ARM, the build uses the same engine as on Apple Silicon. It passes all tests with GCC 13 under QEMU, but has not been run or timed on real ARM Linux hardware yet.
 
 ### Windows (x86-64)
 

@@ -22,8 +22,13 @@ stack = next(line for line in output("readelf", "-Wl").splitlines() if "GNU_STAC
 if "E" in stack.split()[-2]:
     raise RuntimeError("Executable stack")
 
-# Each loop has a separate frame description for cold branches. Check
-# exact ranges so the final restore sequence and cold paths stay covered.
+# On x86-64, each loop has a separate frame description for cold branches.
+# Check exact ranges so the final restore sequence and cold paths stay covered.
+if "AArch64" in output("readelf", "-h"):
+    names = ("arm_duel", "arm_round", "arm_solo")
+else:
+    engines = ("duel", "runtime_duel", "expanded_duel", "expanded_runtime_duel", "melee", "solo")
+    names = [engine + part for engine in engines for part in ("", ".cold")]
 frames = {(int(a, 16), int(b, 16)) for a, b in
           re.findall(r"pc=([0-9a-f]+)\.\.([0-9a-f]+)", output("readelf", "-wf"))}
 symbols = {}
@@ -32,8 +37,7 @@ for line in output("nm", "-S", "--defined-only").splitlines():
     if len(parts) == 4:
         start, size, _, name = parts
         symbols[name] = (int(start, 16), int(start, 16) + int(size, 16))
-for engine in ("duel", "runtime_duel", "expanded_duel", "expanded_runtime_duel", "melee", "solo"):
-    for name in (engine, engine + ".cold"):
-        if symbols[name] not in frames:
-            raise RuntimeError(f"Incomplete unwind coverage for {name}")
+for name in names:
+    if symbols[name] not in frames:
+        raise RuntimeError(f"Incomplete unwind coverage for {name}")
 print(f"Linux ELF checks passed ({len(exported)} exports)")
