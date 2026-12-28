@@ -1,10 +1,6 @@
 /* Shared core, warrior and P-space layouts for both assembly engines. */
 #include <stddef.h>
-#ifdef AMARS_ARM64
 _Static_assert(sizeof(insn_t)==8 && offsetof(insn_t,handler)==6, "assembly layout mismatch");
-#else
-_Static_assert(sizeof(insn_t)==6, "assembly layout mismatch");
-#endif
 _Static_assert(offsetof(insn_t,in)==4 &&
                offsetof(insn_t,a)==0 && offsetof(insn_t,b)==2 &&
                sizeof(w_t)==48 && offsetof(w_t,tail)==0 &&
@@ -55,9 +51,7 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         return -1;
     }
 
-#ifdef AMARS_ARM64
     if (scan && nwar == 2) sim_index_core(mars);
-#endif
 
     /* Reverse queue slices, one spare slot, circular list of survivors. */
     insn_t *CoreEnd = core + coresize;
@@ -111,7 +105,7 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
 #endif
         int loser = run(CoreEnd, queue_end, warTab,
             early ? 0u - mars->cycles : mars->cycles, pspacesOrigin,
-            coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
+            coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, sizeof(insn_t)*coresize);
         if (loser < 0) return 2;
         *death_tab = loser;
         w_t *winner = warTab + loser;
@@ -119,6 +113,6 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         return 1;
     }
     return melee(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles, pspacesOrigin,
-                 coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
+                 coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, sizeof(insn_t)*coresize);
 #endif
 }

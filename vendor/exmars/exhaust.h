@@ -82,6 +82,8 @@ typedef struct insn_st {
     u16_t in;                   /* flags, opcode, modifier, a- and b-modes */
 #ifdef AMARS_ARM64
     u16_t handler;              /* duel handler offset, see arm64/duel.S */
+#elif defined(AMARS_ASSEMBLY) || defined(AMARS_SHARED_CORE)
+    u16_t handler;              /* duel handler number, see handlers.py */
 #endif
 } insn_t;
 

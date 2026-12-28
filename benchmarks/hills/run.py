@@ -72,10 +72,8 @@ def build():
     cc("-I",vendor,"-c",vendor/"pspace.c","-o","pspace.o")
     cc("-I",vendor,"driver.o","pspace.o",vendor/"sim.c","-o","exmars.exe")
     prepared=[] if args.historical else ["-DAMARS_PREPARED"]
-    cc("-I",vendor,"-DEARLY=1",*prepared,"-c",here/"exhaust_adapter.c","-o","amars_driver.o")
-    # Use the same C object and a single assembly entry point for every
-    # aMARS variant. Only the linked duel loop and dispatch tables vary.
-    cc("-I",vendor,*prepared,"-DRUNTIME_ONLY","-DAMARS_ASSEMBLY","-I",root,"-c",vendor/"sim.c","-o","sim.o")
+    # AMARS_ASSEMBLY selects the 8-byte cells of the assembly engines.
+    cc("-I",vendor,"-DEARLY=1",*prepared,"-DAMARS_ASSEMBLY","-c",here/"exhaust_adapter.c","-o","amars_driver.o")
     shutil.copyfile(root/"duel.S",out/"duel.S")
     (out/"tuning").mkdir(exist_ok=True)
     shutil.copyfile(root/"tuning/profile.json",out/"tuning/profile.json")
@@ -90,6 +88,9 @@ def build():
         finally:
             os.chdir(start)
         if not restricted:
+            # Use the same C object and a single assembly entry point for every
+            # aMARS variant. Only the linked duel loop and dispatch tables vary.
+            cc("-I",vendor,*prepared,"-DRUNTIME_ONLY","-DAMARS_ASSEMBLY","-I.","-I",root,"-c",vendor/"sim.c","-o","sim.o")
             cc("-c",root/"solo.S","-o","solo.o")
             cc("-c",root/"melee.S","-o","melee.o")
         for hill,(core,procs,_,_) in suites.items():

@@ -1,6 +1,6 @@
 /* Instrumented one-warrior engine. Reuse duel.S's ABI, operand helpers,
    P-space and instruction handlers. The flags have the same stride as core:
-   each mark is a single store at [cell + bias] without dividing by six.
+   each mark is a single store at [cell + bias] without dividing by eight.
    Four byte lanes per cell track exec, read, write and inc/dec. */
 #define RUNTIME_SIZE
 #define SOLO

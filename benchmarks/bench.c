@@ -11,6 +11,8 @@ extern int assemble_warrior(mars_t*,char*,warrior_struct*);
 extern void pmars2exhaust(mars_t*,warrior_struct**,int);
 extern s32_t compute_positions(s32_t,mars_t*);
 extern int asm_sim_mw(mars_t*,const field_t*,u32_t*);
+/* Also stores the handler numbers, which the C engine ignores. */
+extern int asm_sim_load_warrior(mars_t*,u32_t,const insn_t*,u32_t);
 #define REQUIRE(x) do { if (!(x)) {fprintf(stderr,"failed at line %d: %s\n",__LINE__,#x); exit(2);} } while(0)
 enum { N=59, R=100, BLOCK=10 };
 static warrior_t pool[N];
@@ -31,7 +33,7 @@ static void match(mars_t *m,int a,int b,int first,int blocks,FILE *out,int pass)
                 field_t start[2];
                 for(int i=0;i<2;i++){
                     int p=i?pos[r]:0;
-                    REQUIRE(sim_load_warrior(m,p,w[i]->code,w[i]->len)==0);
+                    REQUIRE(asm_sim_load_warrior(m,p,w[i]->code,w[i]->len)==0);
                     start[i^(r&1)]=(p+w[i]->start)%8000;
                 }
                 LARGE_INTEGER t0,t1;

@@ -158,12 +158,12 @@ timings in ex_ticks and runtime timings in asm_ticks.
 
 ## Solo tracing
 
-Each core cell has a six-byte trace record. Matching the six-byte core
+Each core cell has an eight-byte trace record. Matching the core
 stride lets an instruction mark a cell by adding a constant pointer
 difference. Four byte lanes record execution, reads, writes and addressing
 increments or decrements. The SSE2 reduction sums the lanes by sector
-after the last turn. Scratch storage grows from one to six bytes per
-cell (48,000 bytes for a standard hill). The normal duel and multiwarrior
+after the last turn. Scratch storage grows from one to eight bytes per
+cell (64,000 bytes for a standard hill). The normal duel and multiwarrior
 loops do no trace bookkeeping.
 
 The first statically linked comparison reached 1.66 times C throughput
@@ -265,6 +265,52 @@ Variants that did not help:
 | Handlers spread 512 bytes apart instead of 64 | 1.3-2.7% more cycles on four hills. Instruction fetches from L2 stayed below 0.02 per turn |
 | 32-bit offsets in the dispatch tables | 1,200,876-byte default and 225,280-byte small executable, but 0.6-4.6% more cycles in the default build |
 
+## Eight-byte core cells on x86-64
+
+The Apple Silicon engine gained from [8-byte cells](APPLE.md#eight-byte-core-cells),
+so the x86-64 engines now use them too. They were tried in two steps:
+
+1. Cells grow from six to eight bytes. Addressing needs one `lea` instead of
+   two, and MOV.I copies a cell with one 64-bit load and store.
+2. The two spare bytes hold a handler number. Many encodings share a handler,
+   so the 9,216-entry dispatch tables shrink to 295 entries. All four
+   duel engines use the same numbers, so the loader does not need to know which
+   one will run. MOV.I copies the number with the opcode.
+
+Cycles per turn on a Ryzen 9 5900X, cross-compiled with Clang and counted
+under WSL. The first column is one run, the others are the
+mean of two:
+
+| Hill | 6-byte cells (0e87052) | 8-byte cells | With handler numbers | Fewer cycles |
+|---|---:|---:|---:|---:|
+| Standard | 15.63 | 15.17 | 15.10 | 3.4% |
+| Tiny | 16.37 | 15.63 | 15.56 | 5.0% |
+| Nano | 19.89 | 19.36 | 19.42 | 2.4% |
+| Eight processes | 14.51 | 14.09 | 14.08 | 3.0% |
+| P-space | 13.84 | 13.34 | 13.30 | 3.9% |
+
+Hill-specialized Windows builds gained 3.2% on Standard, 1.9% on Tiny, 4.3% on
+Nano, 4.7% with eight processes and 2.5% on P-space (medians of three paired
+passes, [raw timings](benchmarks/data/current.json)). All pair scores matched
+pMARS.
+
+- A Standard core grows from 48 to 64 KB, twice the L1 data cache. L1 fills
+  from L2 rose from 0.20 to 0.25 per turn, but three fewer instructions
+  per turn outweighed them.
+- Handler numbers gave no measurable speedup, because the turn-ahead lookup
+  already hides the table load. They reduced the default executable from
+  1,690,860 to 979,343 bytes and the small one from 225,280 to 172,032.
+- The small build runs 2.5-6.4% more turns per cycle than with 32-bit offsets.
+- Solo traces first got slower: 500-cycle calls took about 30% longer, mostly
+  in the final sum over the larger trace buffer. Summing two cells per SSE2
+  vector fixed this. Pooled seconds, mean of two runs before and after:
+  0.416 and 0.403 at 500 cycles, 2.395 and 2.331 at 5,000 and 4.506 and 4.104 at 80,000.
+- `benchmarks/run.py` links the C reference and the assembly into one program
+  with a shared core, so its C engine is now built with 8-byte cells as well.
+
+The sentinel cell after core has not been tried on x86-64, see
+[IDEAS.md](IDEAS.md).
+
 ## Separate production and reference interpreters
 
 Production builds select the assembly bridge at compile time. This removes
@@ -324,7 +370,7 @@ Much of the file consists of assembly handlers, tables of 64-bit addresses
 and the relocation records for those addresses.
 
 The optional `py -3 build.py --small` target produced a 299,520-byte CLI
-(now 225,280, see [below](#compact-dispatch-tables)).
+(now 172,032, see [below](#compact-dispatch-tables)).
 It links the runtime-sized compact duel engine and multiwarrior scheduler,
 omits the library-only solo trace, and uses `-Os -flto -s`. The CLI still
 supports all Redcode instructions. The default executable retains its
@@ -348,10 +394,13 @@ and parsing and give approximate differences.
 
 ### Compact dispatch tables
 
-The small build now stores 32-bit offsets in its dispatch tables, which also
-removes their relocation records. Private handler tails had grown it from
+This was replaced by [handler numbers](#eight-byte-core-cells-on-x86-64), which
+reduced the small build further, to 172,032 bytes.
+
+The small build stored 32-bit offsets in its dispatch tables, which also
+removed their relocation records. Private handler tails had grown it from
 300,032 to 334,336 bytes. The new tables reduced it to 225,280 bytes for one
-more addition per lookup. The default build keeps 64-bit addresses, because
+more addition per lookup. The default build kept 64-bit addresses, because
 offsets cost it 0.6-4.6% more cycles.
 
 Cycles per turn of the small configuration on the Ryzen 9 5900X, one run

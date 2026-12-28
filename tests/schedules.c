@@ -59,9 +59,7 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
 #ifdef AMARS_PREPARED
         /* The generated image is the entire initial warrior set here.
            Exercise the prepared path with shared PINs and pending STP. */
-#ifdef AMARS_ARM64
         sim_index_core(m);
-#endif
         unsigned bound=sim_opcode_limit(1,m->coreMem,size, size);
         int alive=sim_loaded_round(m,m->positions,m->deaths,bound);
         if (m->loadedOpcodeLimit) exit(6);

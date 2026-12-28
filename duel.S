@@ -121,7 +121,7 @@
 #ifdef VARIABLE_CORE
     sub rbx,[rsp+core_bytes]
 #else
-    sub rbx,(6*DUEL_CORE)
+    sub rbx,(8*DUEL_CORE)
 #endif
 .endm
 .macro check_increment
@@ -186,7 +186,7 @@ func_begin duel
     neg ebp
 #if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS) || 2 * DUEL_PROCS >= DUEL_CORE
     /* First try the last cell, usually outside the loaded warriors. */
-    lea rax,[r12-6]
+    lea rax,[r12-8]
     mov [rsp+96],rax
 #endif
     mov dword ptr [rsp+88],1
@@ -231,7 +231,7 @@ func_begin duel
     mov r8,r12
     sub r8,[rsp+core_bytes]
 #else
-    lea r8,[r12-6*DUEL_CORE]
+    lea r8,[r12-8*DUEL_CORE]
 #endif
 .Lscan\@:
     /* Only MOV.I copies opcodes. If every cell is SPL through MUL,
@@ -240,7 +240,7 @@ func_begin duel
     sub r10d,512
     cmp r10d,13*512
     jae .Lremember\@
-    add r8,6
+    add r8,8
     cmp r8,r12
     jb .Lscan\@
     sub \head,8
@@ -282,15 +282,14 @@ func_begin duel
     .text 0
 .endm
 
-/* ecx holds a cell offset. Core cells occupy six bytes. */
+/* ecx holds a cell offset. Core cells occupy eight bytes. */
 .macro address dst,base
-    lea ecx,[rcx+rcx*2]
-    lea \dst,[\base+rcx*2]
+    lea \dst,[\base+rcx*8]
 #ifdef VARIABLE_CORE
     mov rcx,\dst
     sub rcx,[rsp+core_bytes]
 #else
-    lea rcx,[\dst-(6*DUEL_CORE)]
+    lea rcx,[\dst-(8*DUEL_CORE)]
 #endif
     cmp \dst,r12
     cmovae \dst,rcx
@@ -410,27 +409,13 @@ bpost\id:
 ready\id:
 .endm
 
-/* The small build stores 32-bit offsets from the start of the table. They
-   need half the space and no relocations, for one more addition. */
-.macro handler_entry handler,table
-#ifdef AMARS_SMALL
-    .long \handler-\table
-#else
-    .quad \handler
-#endif
-.endm
-
-/* r11 = handler for the instruction at the head of owner's queue. */
+/* r11 = handler for the instruction at the head of owner's queue. Each cell
+   holds its handler number, which MOV.I copies along with the opcode. */
 .macro load_target owner,head,scratch=rdx
     mov rax,[r13+\head]
-    movzx eax,word ptr [rax+4]
+    movzx eax,word ptr [rax+6]
     lea \scratch,[rip+fasttable\owner]
-#ifdef AMARS_SMALL
-    movsxd r11,dword ptr [\scratch+rax*4]
-    add r11,\scratch
-#else
     mov r11,[\scratch+rax*8]
-#endif
 .endm
 
 /* Start a turn. r11 already holds this turn's handler, looked up at the
@@ -512,13 +497,13 @@ ready\id:
    cycles on Zen 3, so do not jump to the shared next, skip and jump code.
    Set cached if the handler left r11 alone. */
 .macro finish_next n,other,head,tail,cached=0
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     je wrapip\n
     queue_dispatch \n,\other,\head,\tail,\cached
 .endm
 .macro finish_skip n,other,head,tail,cached=0
-    add rbx,12
+    add rbx,16
     cmp rbx,r12
     jae wrapskip\n
     queue_dispatch \n,\other,\head,\tail,\cached
@@ -541,22 +526,9 @@ ready\id:
 .endm
 
 .macro fast_copy n,other,head,tail
-    movzx ecx,word ptr [r8+4]
-    mov [r9],r10d
-    mov [r9+4],cx
+    mov [r9],r10
     copied_next \other,\head
-    add rbx,6
-    cmp rbx,r12
-    je wrapip\n
-    queue_dispatch \n,\other,\head,\tail,1
-.endm
-
-/* For MOV.I with immediate A, [rbx+4] is the known dispatch encoding. */
-.macro fast_copy_imm n,other,head,tail,opc
-    mov [r9],r10d
-    mov word ptr [r9+4],\opc
-    copied_next \other,\head
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     je wrapip\n
     queue_dispatch \n,\other,\head,\tail,1
@@ -564,7 +536,7 @@ ready\id:
 
 .macro fast_split n,other,head,tail
     /* Reuse the full SPL implementation when early ties are possible. */
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     je 4f
 #ifdef VARIABLE_PROCS
@@ -587,7 +559,7 @@ ready\id:
     advance \tail
     dispatch \n,\other,\head
 4:
-    sub rbx,6
+    sub rbx,8
     jmp split\n
 5:
     queue_dispatch \n,\other,\head,\tail,1
@@ -600,7 +572,7 @@ decode\n:
     address r8,rbx
     mov ecx,eax
     and ecx,7
-    operand A\n,r8,r10d
+    operand A\n,r8,r10
     mov ecx,eax
     shr ecx,3
     and ecx,7
@@ -614,7 +586,7 @@ decode\n:
 .macro warrior n,other,otherhead,tail
 .p2align 5
 next\n:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     je wrapip\n
 enqueue\n:
@@ -634,7 +606,7 @@ wrapip\n:
     decode_operands \n
 
 split\n:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb 1f
     wrap_ip
@@ -677,17 +649,15 @@ lost\n:
     mov eax,\n
     jmp finish
 wrapskip\n:
-    sub rbx,12          /* the core may hold a single cell */
+    sub rbx,16          /* the core may hold a single cell */
 skip\n:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb next\n
     wrap_ip
     jmp next\n
 copy\n:
-    movzx ecx,word ptr [r8+4]
-    mov [r9],r10d
-    mov [r9+4],cx
+    mov [r9],r10
     jmp next\n
     fast \n,\other,\otherhead,\tail
     handlers \n

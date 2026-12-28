@@ -71,6 +71,17 @@ static inline u16_t sim_handler(unsigned in)
 /* Call after writing opcodes to coreMem directly, before a prepared round.
  * sim_load_warrior does this for the cells it loads, sim_mw for all core. */
 void sim_index_core(mars_t *mars);
+#elif defined(AMARS_ASSEMBLY)
+/* Duel handler numbers by encoding. */
+#define SIM_ENCODINGS ((EX_STP + 1u) << opPOS)
+extern const u16_t sim_handler_numbers[SIM_ENCODINGS];
+static inline u16_t sim_handler(unsigned in)
+{
+    return in < SIM_ENCODINGS ? sim_handler_numbers[in] : 0;
+}
+/* Call after writing opcodes to coreMem directly, before a prepared round.
+ * sim_load_warrior does this for the cells it loads, sim_mw for all core. */
+void sim_index_core(mars_t *mars);
 #endif
 
 #endif

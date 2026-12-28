@@ -30,23 +30,21 @@ turn:
 
 copy0:
     trace_write
-    movzx ecx,word ptr [r8+4]
-    mov [r9],r10d
-    mov [r9+4],cx
+    mov [r9],r10
     jmp next0
 skip0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb next0
     wrap_ip
 next0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb enqueue
     wrap_ip
     jmp enqueue
 split0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb 1f
     wrap_ip
@@ -100,7 +98,7 @@ complete:
     mov [r8],eax
     mov [r8+40],r14d
 
-    /* Sum four lanes at once with baseline SSE2. Sector k ends at
+    /* Sum four lanes of two cells at once with baseline SSE2. Sector k ends at
        ceil((k+1)*cells/64). Empty sectors are possible for tiny cores. */
     mov rsi,[rsp+flags_ptr]
     mov rdi,rsi
@@ -117,18 +115,28 @@ sector:
     add r10d,r9d
     mov eax,r10d
     shr eax,6
-    lea eax,[rax+rax*2]
-    lea rdx,[rdi+rax*2]
+    lea rdx,[rdi+rax*8]
     pxor xmm1,xmm1
-    cmp rsi,rdx
-    jae sector_done
-cell:
-    movd xmm0,[rsi]
-    add rsi,6
+    lea rax,[rdx-8]
+    cmp rsi,rax
+    jae last_cell
+cell_pair:
+    movdqu xmm0,[rsi]
+    add rsi,16
+    pshufd xmm0,xmm0,0x08
     punpcklbw xmm0,xmm5
     paddw xmm1,xmm0
+    cmp rsi,rax
+    jb cell_pair
+    pshufd xmm0,xmm1,0xee
+    paddw xmm1,xmm0
+last_cell:
     cmp rsi,rdx
-    jb cell
+    jae sector_done
+    movd xmm0,[rsi]
+    add rsi,8
+    punpcklbw xmm0,xmm5
+    paddw xmm1,xmm0
 sector_done:
     paddw xmm4,xmm1
     pcmpeqw xmm1,xmm5
@@ -154,7 +162,7 @@ sector_done:
     mov eax,[r8+28]
 prefix:
     movzx edx,byte ptr [rdi+2]
-    add rdi,6
+    add rdi,8
     sub eax,edx
     dec ecx
     jnz prefix

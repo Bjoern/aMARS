@@ -139,7 +139,8 @@ page is a separate four-pass run on AC power.
   The earlier settings remain.
 
 The multiwarrior and solo loops use the same cells but still dispatch
-through a table. The x86-64 engines keep 6-byte cells.
+through a table. The x86-64 engines store a handler number instead of an
+offset, see the [experiment log](EXPERIMENTS.md#eight-byte-core-cells-on-x86-64).
 
 ## Native fMARS
 

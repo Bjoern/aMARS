@@ -20,7 +20,8 @@ paths=[folder/name for name in names]
 for name,path in zip(names,paths):
     if hashlib.sha256(path.read_bytes()).hexdigest()!=manifest[name]:
         raise ValueError(f"Corpus file differs from the measured input: {name}")
-flags=["gcc","-O3","-std=gnu17","-fomit-frame-pointer","-DDUEL_CORE=8000","-DDUEL_PROCS=8000","-I",str(src)]
+# Both engines use one core here, so the C reference needs 8-byte cells too.
+flags=["gcc","-O3","-DAMARS_SHARED_CORE","-std=gnu17","-fomit-frame-pointer","-DDUEL_CORE=8000","-DDUEL_PROCS=8000","-I",str(src)]
 commands=[]
 def run(*args):
     cmd=list(map(str,args))
@@ -66,7 +67,7 @@ with (out/'pairs.txt').open('w') as f:
         rng.shuffle(pairs)
         if args.smoke: pairs=pairs[:1]
         for a,b in pairs: print(p,a,b,(a+b+p)%2,file=f)
-files=[*paths,*src.glob('*.h'),src/'sim.c',src/'match.c',src/'pmars.c',src/'pspace.c',src/'sim_loop.inc',Path('duel.S'),Path('runtime.S'),Path('melee.S'),Path('scheduler.inc'),Path('solo.S'),Path('solo_loop.inc'),Path('trace.inc'),Path('handlers.py'),Path('ops.inc'),Path('fast.inc'),Path('bridge.inc'),out/'bench.exe',Path('benchmarks/bench.c'),out/'pairs.txt']
+files=[*paths,*src.glob('*.h'),src/'sim.c',src/'match.c',src/'pmars.c',src/'pspace.c',src/'sim_loop.inc',Path('duel.S'),Path('runtime.S'),Path('melee.S'),Path('scheduler.inc'),Path('solo.S'),Path('solo_loop.inc'),Path('trace.inc'),Path('handlers.py'),Path('ops.inc'),Path('fast.inc'),Path('numbers.inc'),Path('bridge.inc'),out/'bench.exe',Path('benchmarks/bench.c'),out/'pairs.txt']
 (out/'inputs.json').write_text(json.dumps(dict(commands=commands,compiler=sp.check_output(['gcc','--version'],text=True),warriors=names,sha256={str(x):hashlib.sha256(x.read_bytes()).hexdigest() for x in files}),indent=2))
 with (out/'pairs.txt').open() as f:
     sp.run([str((out/'bench.exe').resolve()),*paths],stdin=f,cwd=out,check=True)

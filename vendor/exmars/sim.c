@@ -238,7 +238,7 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 #endif
 
         coreMem[k].in = in;
-#ifdef AMARS_ARM64
+#ifdef AMARS_ASSEMBLY
         coreMem[k].handler = sim_handler(in);
 #endif
         coreMem[k].a = code[i].a;
@@ -249,7 +249,13 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 
 
 
-#ifdef AMARS_ARM64
+#if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
+const u16_t sim_handler_numbers[SIM_ENCODINGS] = {
+#include "numbers.inc"
+};
+#endif
+
+#ifdef AMARS_ASSEMBLY
 void
 sim_index_core(mars_t *mars)
 {
@@ -754,7 +760,7 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
 #else
     solo(mars->coreMem+coresize, mars->queueMem+mars->processes+1, one, max_cycles,
          mars->pspacesOrigin, coresize, mars->processes, mars->queueMem, flags, out,
-         mars->pspaceSize, 6*coresize, w->len < coresize ? w->len : coresize);
+         mars->pspaceSize, sizeof(insn_t)*coresize, w->len < coresize ? w->len : coresize);
 #endif
 #else
     pos[0] = (field_t)(w->start % coresize);

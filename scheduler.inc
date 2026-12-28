@@ -13,23 +13,21 @@ turn:
     decode_operands 0
 
 copy0:
-    movzx ecx,word ptr [r8+4]
-    mov [r9],r10d
-    mov [r9+4],cx
+    mov [r9],r10
     jmp next0
 skip0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb next0
     wrap_ip
 next0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb enqueue
     wrap_ip
     jmp enqueue
 split0:
-    add rbx,6
+    add rbx,8
     cmp rbx,r12
     jb 1f
     wrap_ip

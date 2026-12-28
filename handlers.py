@@ -138,7 +138,7 @@ def specialize(labels):
     counts = json.loads(Path("tuning/profile.json").read_text())
     hot = {int(i) for i in sorted(counts, key=counts.get, reverse=True)[:128]}
     trace_dispatch(labels,hot)
-    emit_fast(hot, labels, "fast.inc", lambda i: i)
+    compact = set(hot)
     # Cover every MOV.I mode pair. DAT and SPL ignore
     # their modifier. Preserve both pre/post side effects, but coalesce
     # modes for operands whose values and addresses are discarded.
@@ -162,7 +162,19 @@ def specialize(labels):
     hot.update(range(1536, 1600))  # DJN.F
     hot = {key(i) for i in hot}
 
-    emit_fast(hot, labels, "expanded.inc", key)
+    # Number the distinct (compact, expanded) handler pairs. Cells store the
+    # number, so one numbering must serve every engine. Cleared cells are
+    # zero, which is also the number of encoding zero.
+    numbers, cells, order = {}, [], []
+    for i in range(len(ops) << 9):
+        pair = (i if i in compact else None, key(i) if key(i) in hot else None)
+        if pair not in numbers:
+            numbers[pair] = len(order)
+            order.append(pair)
+        cells.append(numbers[pair])
+    Path("numbers.inc").write_text(",".join(map(str, cells))+"\n")
+    emit_fast(compact, labels, "fast.inc", [c for c, _ in order])
+    emit_fast(hot, labels, "expanded.inc", [e for _, e in order])
 
 
 def inline(target, args):
@@ -178,12 +190,11 @@ def inline(target, args):
     return body + ["finish_"+last+args]
 
 
-def emit_fast(hot, labels, filename, key):
+def emit_fast(hot, labels, filename, table):
     args = r" \n,\other,\otherhead,\tail"
     out = [r".macro fast n,other,otherhead,tail", 'tables', ".balign 64",r"fasttable\n:"]
-    for i in range(len(ops) << 9):
-        name = f"hot{key(i)}_" if key(i) in hot else "decode"
-        out.append("  handler_entry "+name+suffix+r",fasttable\n")
+    for i in table:
+        out.append("  .quad "+("decode" if i is None else f"hot{i}_")+suffix)
     out.append(".text")
     for i in sorted(hot):
         op = i>>9
@@ -205,7 +216,7 @@ def emit_fast(hot, labels, filename, key):
             if not need_ptr and mode not in (3,4,6,7):
                 continue
             if imm_copy and a:
-                out.append("mov r10d,[rbx]")
+                out.append("mov r10,[rbx]")
                 continue
             if mode == 1:
                 out.append(f"mov {ptr},rbx")
@@ -226,7 +237,9 @@ def emit_fast(hot, labels, filename, key):
                     out.append("lea eax,[rcx+1]")
                 out.append(f"address {ptr},{ptr}")
             if need_value:
-                out.append(f"mov {val},[{ptr}]")
+                # MOV.I copies the whole cell as it was before B side effects.
+                whole = a and name == "mov" and mod == 6
+                out.append(f"mov {'r10' if whole else val},[{ptr}]")
             if post:
                 if need_ptr:
                     out.append("postinc_reg")
@@ -237,8 +250,6 @@ def emit_fast(hot, labels, filename, key):
         elif name == "dat":
             out.extend([r"dec dword ptr [rsp+80+4*\n]", r"jz lost\n",
                         r"dispatch \n,\other,\otherhead"])
-        elif imm_copy:
-            out.append(f"fast_copy_imm{args},{i}")
         elif name == "mov" and mod == 6:
             out.append("fast_copy"+args)
         elif single_djn:
@@ -310,7 +321,7 @@ def trace_dispatch(labels,hot):
                 if mode!=1:
                     emit(f"mark_read {ptr}")
                 if not short:
-                    emit(f"mov {val},[{ptr}]")
+                    emit(f"mov {'r10' if copy and a else val},[{ptr}]")
             if mode in (4,7):
                 emit("postincrement")
         if short or copy or i in hot:

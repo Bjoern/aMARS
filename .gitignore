@@ -2,6 +2,7 @@ __pycache__/
 *.exe
 *.o
 /fast.inc
+/numbers.inc
 /expanded.inc
 /ops.inc
 /sim.c
