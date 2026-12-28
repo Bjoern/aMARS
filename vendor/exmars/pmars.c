@@ -672,8 +672,7 @@ pstrchr(const char* s, int c)
 /* ********************************************************************** */
 
 char   *
-pstrdup(s)
-    char   *s;
+pstrdup(char *s)
 {
     char   *p, *q;
     register int i;
@@ -693,8 +692,7 @@ pstrdup(s)
 /* ********************************************************************** */
 
 char   *
-pstrcat(s1, s2)
-    char   *s1, *s2;
+pstrcat(char *s1, char *s2)
 {
     register char *p = s1;
 
@@ -749,8 +747,7 @@ uChar skip_space(char* str, uChar i)
 /* ********************************************************************** */
 
 void 
-to_upper(str)
-    char   *str;
+to_upper(char *str)
 {
     while ((*str = toupper_(*str)) != '\0')
         str++;
@@ -1044,8 +1041,7 @@ void disposesrc(src_st* r) {
   }       line_st;
 */
 static void
-disposeline(aline)
-    line_st *aline;
+disposeline(line_st *aline)
 {
     line_st *tmp;
 
@@ -1067,8 +1063,7 @@ disposeline(aline)
   }       grp_st;
 */
 static void
-disposegrp(agrp)
-    grp_st *agrp;
+disposegrp(grp_st *agrp)
 {
     grp_st *tmp;
 
@@ -1091,8 +1086,7 @@ disposegrp(agrp)
   }       ref_st;
 */
 static void
-disposetbl(atbl, btbl)
-    ref_st *atbl, *btbl;
+disposetbl(ref_st *atbl, ref_st *btbl)
 {
     ref_st *tmp;
 
@@ -1124,8 +1118,7 @@ cleanmem(mars_t* mars)
 
 /* Remove trailing comment from str */
 static void
-nocmnt(str)
-    char   *str;
+nocmnt(char *str)
 {
     while (*str && (*str != com_sym))
         str++;
