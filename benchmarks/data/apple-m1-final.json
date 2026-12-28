@@ -1,0 +1,154 @@
+{
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "early": true,
+  "runs": {
+    "standard": [
+      {
+        "exMARS": 5.691993,
+        "rounds": 13688,
+        "baseline": 4.553471,
+        "aMARS": 4.125027,
+        "fMARS": 4.973549
+      },
+      {
+        "fMARS": 4.923458,
+        "rounds": 13688,
+        "aMARS": 3.738308,
+        "baseline": 4.58514,
+        "exMARS": 5.7182
+      },
+      {
+        "exMARS": 5.715806,
+        "rounds": 13688,
+        "baseline": 4.565318,
+        "aMARS": 3.715818,
+        "fMARS": 4.842183
+      },
+      {
+        "fMARS": 4.890411,
+        "rounds": 13688,
+        "aMARS": 3.729431,
+        "baseline": 4.631214,
+        "exMARS": 5.828788
+      }
+    ],
+    "nano": [
+      {
+        "exMARS": 0.30727,
+        "rounds": 173950,
+        "baseline": 0.261285,
+        "aMARS": 0.224209,
+        "fMARS": 0.340382
+      },
+      {
+        "fMARS": 0.339864,
+        "rounds": 173950,
+        "aMARS": 0.222691,
+        "baseline": 0.263052,
+        "exMARS": 0.31258
+      },
+      {
+        "exMARS": 0.325091,
+        "rounds": 173950,
+        "baseline": 0.280064,
+        "aMARS": 0.240536,
+        "fMARS": 0.351249
+      },
+      {
+        "fMARS": 0.342826,
+        "rounds": 173950,
+        "aMARS": 0.22454,
+        "baseline": 0.27251,
+        "exMARS": 0.31031
+      }
+    ],
+    "tiny": [
+      {
+        "exMARS": 4.538927,
+        "rounds": 120000,
+        "baseline": 3.79351,
+        "aMARS": 3.01624,
+        "fMARS": 3.971872
+      },
+      {
+        "fMARS": 3.956513,
+        "rounds": 120000,
+        "aMARS": 3.011861,
+        "baseline": 3.721142,
+        "exMARS": 4.608964
+      },
+      {
+        "exMARS": 4.621844,
+        "rounds": 120000,
+        "baseline": 3.912816,
+        "aMARS": 3.040727,
+        "fMARS": 4.163729
+      },
+      {
+        "fMARS": 4.139726,
+        "rounds": 120000,
+        "aMARS": 3.178614,
+        "baseline": 3.75461,
+        "exMARS": 4.719965
+      }
+    ],
+    "limited": [
+      {
+        "exMARS": 0.994838,
+        "rounds": 13688,
+        "baseline": 0.928319,
+        "aMARS": 0.735027,
+        "fMARS": 0.863317
+      },
+      {
+        "fMARS": 0.864942,
+        "rounds": 13688,
+        "aMARS": 0.735457,
+        "baseline": 0.92348,
+        "exMARS": 0.989727
+      },
+      {
+        "exMARS": 0.999814,
+        "rounds": 13688,
+        "baseline": 0.930042,
+        "aMARS": 0.746052,
+        "fMARS": 0.932695
+      },
+      {
+        "fMARS": 1.022726,
+        "rounds": 13688,
+        "aMARS": 0.782024,
+        "baseline": 0.929598,
+        "exMARS": 0.999547
+      }
+    ],
+    "pspace": [
+      {
+        "exMARS": 3.750119,
+        "rounds": 11024,
+        "baseline": 3.049259,
+        "aMARS": 2.389045
+      },
+      {
+        "aMARS": 2.363243,
+        "rounds": 11024,
+        "baseline": 2.961647,
+        "exMARS": 3.743962
+      },
+      {
+        "exMARS": 3.833658,
+        "rounds": 11024,
+        "baseline": 3.00319,
+        "aMARS": 2.452952
+      },
+      {
+        "aMARS": 2.427539,
+        "rounds": 11024,
+        "baseline": 3.034519,
+        "exMARS": 3.837717
+      }
+    ]
+  },
+  "cpu": "Apple M1",
+  "fmars": "0.0.207 with DIV/MOD correction and distinct labels"
+}

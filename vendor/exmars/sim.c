@@ -631,6 +631,8 @@ static int sim_proper(mars_t* mars, const field_t *positions, u32_t *deaths) {
 #undef SIM_QHEAD
 #undef SIM_QTAIL
 
+#endif
+#if !defined(AMARS_ASSEMBLY) || defined(AMARS_ARM64)
 static u32_t
 popcount64(unsigned long long x)
 {
@@ -642,6 +644,8 @@ popcount64(unsigned long long x)
     return c;
 }
 
+#endif
+#ifndef AMARS_ASSEMBLY
 #define TRACE_STRIDE 1
 #else
 #define TRACE_STRIDE 6
@@ -649,8 +653,13 @@ popcount64(unsigned long long x)
 _Static_assert(sizeof(sim_trace_t)==60 && offsetof(sim_trace_t, unique_exec)==20 &&
                offsetof(sim_trace_t, total_writes)==40 && offsetof(sim_trace_t, active_span)==56,
                "solo.S requires the 60-byte exMARS trace layout");
+#ifdef AMARS_ARM64
+extern void arm_solo(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
+                     insn_t**, unsigned char*, sim_trace_t*, size_t);
+#else
 extern __attribute__((ms_abi)) void solo(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
                  insn_t**, unsigned char*, sim_trace_t*, u32_t, size_t, u32_t);
+#endif
 #endif
 
 int
@@ -662,6 +671,8 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
 #ifndef AMARS_ASSEMBLY
     field_t pos[1];
     u32_t death[1] = {0};
+#endif
+#if !defined(AMARS_ASSEMBLY) || defined(AMARS_ARM64)
     unsigned long long w_mask = 0, r_mask = 0, e_mask = 0;
     u32_t i;
 #endif
@@ -715,15 +726,22 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     one->nprocs = 1;
     one->id = 0;
     *one->head = mars->coreMem + w->start % coresize;
+#ifdef AMARS_ARM64
+    arm_solo(mars->coreMem+coresize, mars->queueMem+mars->processes+1, one, max_cycles,
+             mars->pspacesOrigin, coresize, mars->processes, mars->queueMem, flags, out,
+             mars->pspaceSize);
+#else
     solo(mars->coreMem+coresize, mars->queueMem+mars->processes+1, one, max_cycles,
          mars->pspacesOrigin, coresize, mars->processes, mars->queueMem, flags, out,
          mars->pspaceSize, 6*coresize, w->len < coresize ? w->len : coresize);
+#endif
 #else
     pos[0] = (field_t)(w->start % coresize);
     sim_trace_loop(mars, pos, death, max_cycles, flags, out);
-
+#endif
+#if !defined(AMARS_ASSEMBLY) || defined(AMARS_ARM64)
     for (i = 0; i < coresize; ++i) {
-        unsigned char f = flags[i];
+        unsigned char f = flags[i * TRACE_STRIDE];
         unsigned long long bit;
         if (!f) continue;
         bit = 1ULL << (((unsigned long long)i * 64ULL) / coresize);

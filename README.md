@@ -1,7 +1,12 @@
 # aMARS
 
-aMARS is a command-line [Core War](https://corewar.co.uk/) simulator for
-**x86-64 Linux and Windows**. It reads Redcode files, runs battles and reports wins
+**aMARS is the fastest published [Core War](https://corewar.co.uk/) emulator
+we’ve tested in single-threaded duels.** It led every [benchmark workload](#performance)
+on both Apple Silicon and x86-64. On the Standard hill, aMARS ran **53% more
+rounds per second than exMARS on an Apple M1** and **81% more on a Ryzen 9 5900X**.
+
+aMARS runs on **macOS on Apple Silicon, Linux x86-64 and Windows x86-64**.
+The command-line simulator reads Redcode files, runs battles and reports wins
 and ties. All Redcode instructions, including P-space operations `LDP` and
 `STP`, run in assembly for duels, multiwarrior battles and solo traces.
 The CLI, native library, Python module and Ruby module all use these loops.
@@ -9,10 +14,13 @@ C handles Redcode assembly, match setup, scoring, memory management and
 language bindings. The exMARS C interpreter is compiled only for testing
 and comparison.
 
+[Benchmark tables](#performance) · [Apple Silicon experiments](APPLE.md) · [Optimization log](EXPERIMENTS.md) · [Library guide](LIBRARY.md)
+
 ## Run your first battle
 
-On Linux, install Python 3 and GCC (the `build-essential` package on Debian
-and Ubuntu). From the repository directory, run the following commands.
+On Apple Silicon, use native arm64 Python 3 and the Xcode Command Line
+Tools. On Linux, install Python 3 and GCC (the `build-essential` package
+on Debian and Ubuntu). Run these commands from the repository directory.
 
 ~~~sh
 python3 build.py
@@ -20,10 +28,11 @@ python3 build.py
 python3 test.py
 ~~~
 
-The Linux programs have no `.exe` suffix, and `--library` builds
+On macOS, `--library` builds `libamars.dylib`. On Linux it builds
 `libamars.so`. The extension modules need the Python or Ruby development
-headers. The paired hill benchmarks run on Linux and Windows. The full
-cross-engine harness uses Windows. Both parsers use signed 32-bit Redcode
+headers. The [Apple Silicon harness](APPLE.md) compares
+native arm64 engines. The x86-64 cross-engine harness runs on Windows,
+and the paired handler tests run on Linux and Windows. Both parsers use signed 32-bit Redcode
 expression arithmetic, including overflow checks.
 
 On Windows, install Python 3 and 64-bit MinGW-w64 GCC with the GNU assembler. Put
@@ -73,7 +82,11 @@ can run an 80-cell hill and a standard core with eight processes.
 .\aMARS.exe -s 8000 -p 8 -r 100 examples\copy.red examples\split.red
 ~~~
 
-For two warriors, the default binary includes a specialized 8,000-cell,
+On Apple Silicon the duel, melee and solo loops all use runtime sizes.
+The `--core` and `--processes` build options select the test dimensions and
+output name there. Use `-s` and `-p` to change the hill at runtime.
+
+On x86-64, the default binary includes a specialized 8,000-cell,
 8,000-process loop. Other settings select runtime-sized assembly. To
 specialize a different hill, run the following command. The new executable
 still accepts other sizes. Supply the hill options at runtime because
@@ -98,7 +111,7 @@ early tie shortcuts to preserve writes for the next round.
 
 ## Native libraries
 
-Build the interface you need with one of these commands. On Linux,
+Build the interface you need with one of these commands. On Linux and macOS,
 replace `py -3` with `python3`.
 
 ~~~powershell
@@ -148,52 +161,84 @@ for the comparison with C.
 
 ## Performance
 
-For duels, aMARS automatically uses expanded instruction handlers on
-cores of **800 cells or fewer** or when either warrior contains LDP or STP.
-Other duels use compact handlers. Both paths support all legal instructions
-and work with fixed or runtime sizes. No extra build flag is needed.
+Both tables show **median seconds per pass** on one thread. Lower times
+are better. The last column gives the aMARS throughput divided by
+exMARS throughput. Compare engines within each table. The two
+machines used different compilers and operating systems.
 
-[Paired measurements](benchmarks/hills/README.md#expanded-instruction-handlers)
+Both suites used the same warriors, placements and starting orders.
+All reported pair scores matched pMARS. Timing includes clearing core,
+loading warriors, simulation and scoring. It excludes startup and Redcode
+assembly. The 8,000-cell hills sample four placements per pair.
+The eight-process workload replays the Standard warriors.
+The fMARS 0.0.207 builds include a DIV/MOD correction and lack P-space
+support. See the [hill settings and methodology](benchmarks/hills/README.md).
+
+### Apple Silicon cross-engine comparison
+
+On the Apple M1, aMARS ran **1.53× as many Standard rounds per second
+as exMARS** and **1.31× as many as fMARS**. The optimized loop improved
+throughput by 17–25% over the original ARM64 port across the five hills.
+
+| Workload | Rounds | exMARS | fMARS | Original aMARS | Optimized aMARS | vs exMARS |
+|---|---:|---:|---:|---:|---:|---:|
+| Nano | 173,950 | 0.311 | 0.342 | 0.268 | 0.224 | 1.38× |
+| Tiny | 120,000 | 4.615 | 4.056 | 3.774 | 3.028 | 1.51× |
+| Standard | 13,688 | 5.717 | 4.907 | 4.575 | 3.734 | 1.53× |
+| Eight processes | 13,688 | 0.997 | 0.899 | 0.929 | 0.741 | 1.34× |
+| P-space | 11,024 | 3.792 | n/a | 3.019 | 2.408 | 1.58× |
+
+Apple Clang 21.0.0 built all three engines for macOS. We reversed the
+engine order on alternate passes and took the median of four throughput
+ratios. The [M1 experiment log](APPLE.md) explains why
+the production build uses separate warrior loops, queue lookahead and
+multiply-add addressing while keeping hill sizes configurable at runtime.
+See the [raw M1 timings](benchmarks/data/apple-m1-final.json).
+
+### x86-64 cross-engine comparison
+
+On the Ryzen 9 5900X, the fixed-size build ran **1.81× as many Standard
+rounds per second as exMARS**, **1.74× as many as fMARS** and **3.96×
+as many as pMARS**. MinGW-w64 GCC 16.2.0 built the Windows binaries.
+The [three-pass comparison](benchmarks/data/current.json) used compact
+handlers. The last column compares the median times for fixed-size aMARS
+and exMARS.
+
+| Workload | Rounds | pMARS | exMARS | fMARS | aMARS generic | aMARS fixed | vs exMARS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Nano | 173,950 | 1.094 | 0.428 | 0.598 | 0.326 | 0.330 | 1.30× |
+| Tiny | 120,000 | 13.030 | 5.694 | 5.509 | 3.671 | 3.510 | 1.62× |
+| Standard | 13,688 | 15.835 | 7.221 | 6.950 | 4.177 | 3.998 | 1.81× |
+| Eight processes | 13,688 | 3.345 | 1.434 | 1.085 | 0.862 | 0.820 | 1.75× |
+| P-space | 11,024 | 10.497 | 4.522 | n/a | 2.849 | 2.713 | 1.67× |
+
+On x86-64, generic reads core size and process limit at runtime. Fixed compiles both
+into the duel loop. Both check the warriors once per match and support
+P-space. The default x86-64 executable specializes 8,000 cells and
+8,000 processes. For repeated Tiny runs, build
+with `py -3 build.py --core 800 --processes 800` and use
+`-s 800 -p 800 -c 8000 -l 20 -d 20` at runtime.
+
+The current x86-64 build selects expanded handlers for cores of **800
+cells or fewer** or when either warrior contains LDP or STP. Other duels
+use compact handlers. [Paired tests](benchmarks/hills/README.md#expanded-instruction-handlers)
 on Windows showed about **21% more throughput on Nano**, **9% on Tiny**
 and **3% on the P-space hill** with expanded handlers. The two large
 non-P-space tests showed little benefit.
 
-### Cross-engine comparison
-
-This separate measurement used the compact handlers. On Standard, aMARS
-ran 1.81x as many rounds per second as optimized exMARS, 1.74x as many
-as fMARS and 3.96x as many as pMARS.
-
-The table shows median **seconds per pass** across three passes on one
-thread of a Ryzen 9 5900X. Lower times are better. The last column compares
-specialized aMARS throughput with optimized exMARS.
-
-| Workload | Rounds | pMARS | exMARS | fMARS | aMARS generic | aMARS fixed | vs exMARS |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Nano | 173,950 | 1.094 | 0.428 | 0.598 | 0.326 | 0.330 | 1.30x |
-| Tiny | 120,000 | 13.030 | 5.694 | 5.509 | 3.671 | 3.510 | 1.62x |
-| Standard | 13,688 | 15.835 | 7.221 | 6.950 | 4.177 | 3.998 | 1.81x |
-| Eight processes | 13,688 | 3.345 | 1.434 | 1.085 | 0.862 | 0.820 | 1.75x |
-| P-space | 11,024 | 10.497 | 4.522 | n/a | 2.849 | 2.713 | 1.67x |
-
-Generic reads core size and process limit at runtime. Fixed compiles both
-into the duel loop. Both check the warriors once per match and support
-P-space. The default executable already specializes 8,000 cells and 8,000 processes. For repeated Tiny runs, build
-with `py -3 build.py --core 800 --processes 800` and use
-`-s 800 -p 800 -c 8000 -l 20 -d 20` at runtime.
-
-Every engine ran every pair with identical placements and starting orders.
-All pair scores matched pMARS. Timing includes clearing, loading, simulation
-and scoring. It excludes startup and Redcode assembly. The 8,000-cell tests
-sample four placements per pair. The eight-process test replays Standard
-warriors. fMARS 0.0.207 has a local DIV/MOD correction and lacks P-space.
-
-See [hill settings and results](benchmarks/hills/README.md),
-[other benchmarks](benchmarks/README.md) and the [optimization log](EXPERIMENTS.md).
+See the [benchmark index](benchmarks/README.md) and [optimization log](EXPERIMENTS.md).
 
 ## How it works
 
-* [duel.S](duel.S) keeps both players' queue pointers in registers. It
+* On Apple Silicon, [duel.S](arm64/duel.S) gives each warrior its own
+  dispatch loop and queue registers. It reads the next queued program
+  counter early and uses multiply-add for cell addresses.
+  [engine.S](arm64/engine.S) handles multiwarrior battles and solo traces. The
+  [ARM64 generator](arm64/generate.py) uses the same opcode ordering,
+  modifier mappings and execution profile as the x86-64 generator.
+  The solo loop records trace events in assembly and C totals the sectors.
+
+* On x86-64, [duel.S](duel.S) keeps both players' queue pointers in registers. It
   reads the next player's queued program counter early, then fetches the
   actual instruction after the current player has finished writing to core.
 * [handlers.py](handlers.py) builds a compact set of 128 handlers from
@@ -216,8 +261,8 @@ See [hill settings and results](benchmarks/hills/README.md),
 ## Tests
 
 Build the selected target first. `test.py` builds the C reference separately
-and checks the CLI and native library symbols with GNU `nm`. To build
-a standalone reference CLI, run `python3 build.py --reference` on Linux or
+and checks the CLI and native library symbols with `nm`. To build
+a standalone reference CLI, run `python3 build.py --reference` on Linux or macOS, or
 `py -3 build.py --reference` on Windows. The resulting `exMARS` or
 `exMARS.exe` accepts the same battle options as aMARS.
 

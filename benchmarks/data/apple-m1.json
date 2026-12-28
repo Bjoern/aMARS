@@ -1,0 +1,117 @@
+{
+  "cpu": "Apple M1",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "early": true,
+  "runs": {
+    "standard": [
+      {
+        "exMARS": 5.934197,
+        "rounds": 13688,
+        "aMARS": 4.684062
+      },
+      {
+        "aMARS": 4.665133,
+        "rounds": 13688,
+        "exMARS": 5.822567
+      },
+      {
+        "exMARS": 5.854194,
+        "rounds": 13688,
+        "aMARS": 4.68165
+      },
+      {
+        "aMARS": 4.649679,
+        "rounds": 13688,
+        "exMARS": 5.813631
+      }
+    ],
+    "nano": [
+      {
+        "exMARS": 0.309457,
+        "rounds": 173950,
+        "aMARS": 0.271624
+      },
+      {
+        "aMARS": 0.270301,
+        "rounds": 173950,
+        "exMARS": 0.321559
+      },
+      {
+        "exMARS": 0.313815,
+        "rounds": 173950,
+        "aMARS": 0.260198
+      },
+      {
+        "aMARS": 0.260395,
+        "rounds": 173950,
+        "exMARS": 0.306416
+      }
+    ],
+    "tiny": [
+      {
+        "exMARS": 4.668609,
+        "rounds": 120000,
+        "aMARS": 3.760939
+      },
+      {
+        "aMARS": 3.7769,
+        "rounds": 120000,
+        "exMARS": 4.501614
+      },
+      {
+        "exMARS": 4.500233,
+        "rounds": 120000,
+        "aMARS": 3.708023
+      },
+      {
+        "aMARS": 3.802172,
+        "rounds": 120000,
+        "exMARS": 4.508389
+      }
+    ],
+    "limited": [
+      {
+        "exMARS": 1.01344,
+        "rounds": 13688,
+        "aMARS": 0.977997
+      },
+      {
+        "aMARS": 0.919481,
+        "rounds": 13688,
+        "exMARS": 1.039423
+      },
+      {
+        "exMARS": 1.010763,
+        "rounds": 13688,
+        "aMARS": 0.925057
+      },
+      {
+        "aMARS": 0.949115,
+        "rounds": 13688,
+        "exMARS": 1.029032
+      }
+    ],
+    "pspace": [
+      {
+        "exMARS": 3.879252,
+        "rounds": 11024,
+        "aMARS": 3.106843
+      },
+      {
+        "aMARS": 2.981438,
+        "rounds": 11024,
+        "exMARS": 3.776776
+      },
+      {
+        "exMARS": 3.765343,
+        "rounds": 11024,
+        "aMARS": 3.067022
+      },
+      {
+        "aMARS": 3.013007,
+        "rounds": 11024,
+        "exMARS": 3.839367
+      }
+    ]
+  }
+}

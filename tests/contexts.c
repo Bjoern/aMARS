@@ -19,9 +19,18 @@ static HANDLE go;
 #define THREAD_RESULT unsigned __stdcall
 #define WAIT_FOR_GO() CHECK(WaitForSingleObject(go,10000)==WAIT_OBJECT_0)
 #else
-static pthread_barrier_t go;
 #define THREAD_RESULT void *
-#define WAIT_FOR_GO() pthread_barrier_wait(&go)
+/* One-shot barrier, including platforms without pthread_barrier_t. */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t go = PTHREAD_COND_INITIALIZER;
+static int ready;
+static void wait_for_go(void) {
+    CHECK(!pthread_mutex_lock(&lock));
+    if (++ready == N+1) CHECK(!pthread_cond_broadcast(&go));
+    while (ready < N+1) CHECK(!pthread_cond_wait(&go, &lock));
+    CHECK(!pthread_mutex_unlock(&lock));
+}
+#define WAIT_FOR_GO() wait_for_go()
 #endif
 typedef struct { int size, id; } job;
 
@@ -99,8 +108,6 @@ int main(void)
 #ifdef _WIN32
     go=CreateEvent(NULL,TRUE,FALSE,NULL);
     CHECK(go);
-#else
-    CHECK(!pthread_barrier_init(&go,NULL,N+1));
 #endif
     for(int i=0;i<N;i++) {
         jobs[i]=(job){ i==0 ? 8000 : 80+i, i };
@@ -114,7 +121,7 @@ int main(void)
 #ifdef _WIN32
     CHECK(SetEvent(go));
 #else
-    pthread_barrier_wait(&go);
+    WAIT_FOR_GO();
 #endif
     for(int i=0;i<32;i++) {
         CHECK(!ex_configure(80,800,80,5,5));
@@ -128,7 +135,8 @@ int main(void)
     CloseHandle(go);
 #else
     for(int i=0;i<N;i++) CHECK(!pthread_join(threads[i],NULL));
-    pthread_barrier_destroy(&go);
+    CHECK(!pthread_cond_destroy(&go));
+    CHECK(!pthread_mutex_destroy(&lock));
 #endif
     puts("Context isolation passed (8 threads, 256 contexts plus legacy calls)");
 }

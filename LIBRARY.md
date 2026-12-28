@@ -1,12 +1,23 @@
 # Calling aMARS from other programs
 
-Use the interface your application already uses. The x86-64 Windows and Linux builds
+Use the interface your application already uses. The macOS, Windows and Linux builds
 reuse the [exMARS](https://github.com/Bjoern/exMARS/tree/e3c7ced4ef480bdf0ff3da992f62a877c34cd079)
-assembler, match loop and binding sources. All three builds include both
+assembler, match loop and binding sources. The x86-64 builds include both
 the specialized duel and runtime-sized assembly. Add the same optional
 `--core` and `--processes` arguments as for the CLI to choose a specialization.
 
 ## C, C++ and foreign function interfaces
+
+On Apple Silicon, use native arm64 Python and the Xcode Command Line Tools.
+The library uses the Apple arm64 calling convention and runtime hill sizes.
+
+~~~sh
+python3 build.py --library
+clang examples/contexts.c -L. -lamars -Wl,-rpath,@loader_path -o contexts-test
+./contexts-test
+~~~
+
+On Windows, run these commands.
 
 ~~~powershell
 py -3 build.py --library
@@ -151,8 +162,8 @@ run with the 94top50 and psptop50 corpora against the C reference.
 ## Checking a build
 
 The default `test.py` run builds the library and runs both C tests on
-Windows and Linux. Linux additionally checks public exports, unwind ranges,
-stack permissions and text relocations with GNU binutils. To run the C
+Windows, macOS and Linux. Both macOS and Linux check the public exports.
+Linux also checks unwind ranges, stack permissions and text relocations with GNU binutils. To run the C
 tests manually on Windows, build the DLL and use these commands.
 
 ~~~powershell

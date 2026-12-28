@@ -22,6 +22,10 @@ of changing the process cap and is unsuitable for ranking hill entrants.
 The P-space test keeps 500 cells per warrior across a pair's eight rounds,
 honors shared PINs and resets state between pairs.
 
+The [Apple Silicon results](../../APPLE.md) use the same workloads, placements
+and score hashes. They include the ARM64 tuning experiments and instructions
+for building fMARS on macOS.
+
 ## Cross-engine method
 
 One thread pinned to logical CPU 6 on a Ryzen 9 5900X running Windows x64.

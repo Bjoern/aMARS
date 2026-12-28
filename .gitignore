@@ -25,3 +25,8 @@ __pycache__/
 /survival
 /*-test
 /*.so
+
+# Apple Silicon
+/arm64/*.inc
+/libamars.dylib
+/Mars.bundle

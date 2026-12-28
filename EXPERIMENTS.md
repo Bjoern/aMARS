@@ -4,7 +4,18 @@ This log records changes to the assembly interpreter. Each experiment
 has its own control and workload. See the [benchmark methods](benchmarks/README.md)
 for hardware, timings and comparisons with other simulators.
 
-## Instruction dispatch and branch prediction
+## Apple Silicon
+
+The [M1 experiment log](APPLE.md#optimization-experiments)
+compares eight ARM64 variants with the original port on five hills.
+Giving each warrior its own loop produced the largest gain. Reading the
+opponent’s queued address early and using `madd` for six-byte cell addresses
+brought the final throughput gain to 17–25%. Compile-time hill sizes gave
+no consistent advantage, so the production loop keeps runtime sizing.
+The log includes the [native fMARS build fixes](APPLE.md#native-fmars)
+and [reproduction commands](APPLE.md#reproduce).
+
+## x86-64 instruction dispatch and branch prediction
 
 We tested two dispatch tables covering the 13-bit encoding space, with
 specialized handlers for the [128 most frequent encodings](tuning/profile.json).

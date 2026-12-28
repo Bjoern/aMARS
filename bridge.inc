@@ -1,4 +1,4 @@
-/* Microsoft x64 calling convention on both platforms. Keep the stack argument order in sync with duel.S. */
+/* Shared core, warrior and P-space layouts for both assembly engines. */
 #include <stddef.h>
 _Static_assert(sizeof(insn_t)==6 && offsetof(insn_t,in)==4 &&
                offsetof(insn_t,a)==0 && offsetof(insn_t,b)==2 &&
@@ -7,9 +7,15 @@ _Static_assert(sizeof(insn_t)==6 && offsetof(insn_t,in)==4 &&
                offsetof(w_t,succ)==24 && offsetof(w_t,pred)==32 &&
                offsetof(w_t,id)==40 && offsetof(pspace_t,mem)==0 &&
                offsetof(pspace_t,lastresult)==20, "assembly layout mismatch");
+#ifdef AMARS_ARM64
+typedef int arm_engine(insn_t*, insn_t**, w_t*, u32_t, pspace_t**, u32_t, u32_t,
+                     insn_t**, size_t, u32_t*, size_t, size_t);
+extern arm_engine arm_round, arm_duel;
+#else
 typedef __attribute__((ms_abi)) int engine(insn_t*, insn_t**, w_t*, u32_t, pspace_t**,
                    u32_t, u32_t, insn_t**, u32_t, u32_t*, u32_t, size_t);
 extern engine duel, runtime_duel, melee;
+#endif
 
 static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
 {
@@ -69,6 +75,12 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         for (unsigned id = 0; id < nwar; ++id)
             pspacesOrigin[id]->lastresult %= coresize;
 
+#ifdef AMARS_ARM64
+    arm_engine *run = nwar == 2 ? arm_duel : arm_round;
+    return run(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles,
+                     pspacesOrigin, coresize, processes, mars->queueMem, nwar,
+                     death_tab, pspaceSize, nwar == 2 && mars->earlyExit && limit <= EX_STP);
+#else
     if (nwar == 2) {
         int early = mars->earlyExit && limit <= EX_STP;
 #ifdef AMARS_AUTO_HANDLERS
@@ -98,4 +110,5 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
     }
     return melee(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles, pspacesOrigin,
                  coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, 6*coresize);
+#endif
 }

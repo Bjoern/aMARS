@@ -1,8 +1,10 @@
 # Benchmarks
 
 See the [cross-engine hill benchmarks](hills/README.md) for the comparison
-using a common compiler, workload and timer across engines. The separate
-experiments below use their own workloads and timing boundaries.
+using a common compiler, workload and timer across engines. The [Apple Silicon experiment log](../APPLE.md) covers the M1 port,
+eight optimization experiments and native comparisons with exMARS and
+fMARS. The separate experiments below use their own workloads and timing
+boundaries.
 
 ## Assembly vs optimized exMARS
 

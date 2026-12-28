@@ -6,6 +6,17 @@ int main(int argc, char **argv) {
   fmars_mars_t *m = fmars_alloc(2, bc, bp, bt, bc / 16);
   if (!m)
     return 8;
+#ifdef CHECK_LABELS
+  /* The 0.0.207 dispatch table also supplies the instruction identity. */
+  for (unsigned i = 0; i < 9152; ++i) {
+    if (m->instructions[i] == m->panic_addr) continue;
+    for (unsigned j = 0; j < i; ++j)
+      if (m->instructions[i] == m->instructions[j]) {
+        fprintf(stderr, "fMARS merged instructions %u and %u\n", i, j);
+        return 11;
+      }
+  }
+#endif
   fmars_warrior_t *cache[64];
   for (unsigned i = 0; i < bn; i++) {
     insn_t code[100];

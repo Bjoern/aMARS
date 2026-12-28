@@ -1,0 +1,86 @@
+{
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "early": true,
+  "runs": {
+    "standard": [
+      {
+        "exMARS": 5.817752,
+        "rounds": 13688,
+        "baseline": 4.59094,
+        "aMARS": 3.937367,
+        "fMARS": 4.8415
+      },
+      {
+        "fMARS": 4.810824,
+        "rounds": 13688,
+        "aMARS": 3.879437,
+        "baseline": 4.560053,
+        "exMARS": 5.706167
+      }
+    ],
+    "nano": [
+      {
+        "exMARS": 0.306485,
+        "rounds": 173950,
+        "baseline": 0.261014,
+        "aMARS": 0.235773,
+        "fMARS": 0.339308
+      },
+      {
+        "fMARS": 0.33938,
+        "rounds": 173950,
+        "aMARS": 0.236144,
+        "baseline": 0.261929,
+        "exMARS": 0.306602
+      }
+    ],
+    "tiny": [
+      {
+        "exMARS": 4.533511,
+        "rounds": 120000,
+        "baseline": 3.722005,
+        "aMARS": 3.152725,
+        "fMARS": 3.985337
+      },
+      {
+        "fMARS": 4.047287,
+        "rounds": 120000,
+        "aMARS": 3.144879,
+        "baseline": 3.737508,
+        "exMARS": 4.531187
+      }
+    ],
+    "limited": [
+      {
+        "exMARS": 0.989389,
+        "rounds": 13688,
+        "baseline": 0.947482,
+        "aMARS": 0.762565,
+        "fMARS": 0.865757
+      },
+      {
+        "fMARS": 0.86624,
+        "rounds": 13688,
+        "aMARS": 0.766194,
+        "baseline": 0.919366,
+        "exMARS": 0.989806
+      }
+    ],
+    "pspace": [
+      {
+        "exMARS": 3.744064,
+        "rounds": 11024,
+        "baseline": 2.994975,
+        "aMARS": 2.487922
+      },
+      {
+        "aMARS": 2.473243,
+        "rounds": 11024,
+        "baseline": 3.040599,
+        "exMARS": 3.728912
+      }
+    ]
+  },
+  "cpu": "Apple M1",
+  "fmars": "0.0.207 with DIV/MOD correction and distinct labels"
+}
