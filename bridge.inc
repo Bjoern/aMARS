@@ -18,6 +18,30 @@ typedef __attribute__((ms_abi)) int engine(insn_t*, insn_t**, w_t*, u32_t, pspac
 extern engine duel, runtime_duel, melee;
 #endif
 
+#ifndef AMARS_ARM64
+/* Move the live entries of a repeated duel queue to their ordinary slots. */
+static void fold_queue(mars_t *mars, unsigned slots, unsigned size)
+{
+    insn_t **queue = mars->queueMem, *live[DUEL_QUEUE];
+    unsigned n = 0;
+    for (w_t *w = mars->warTab; w < mars->warTab + 2; ++w)
+        for (unsigned k = 0, q = w->head - queue; k < w->nprocs; ++k) {
+            live[n++] = queue[q];
+            if (++q == size) q = 0;
+        }
+    n = 0;
+    for (w_t *w = mars->warTab; w < mars->warTab + 2; ++w) {
+        unsigned q = (w->head - queue) % slots;
+        w->head = queue + q;
+        w->tail = queue + (w->tail - queue) % slots;
+        for (unsigned k = 0; k < w->nprocs; ++k) {
+            queue[q] = live[n++];
+            if (++q == slots) q = 0;
+        }
+    }
+}
+#endif
+
 static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
 {
     const unsigned coresize = mars->coresize, processes = mars->processes;
@@ -103,9 +127,15 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         extern int use_expanded;
         if (use_expanded) run = expanded_duel;
 #endif
+        /* The caller may have changed the limits since the allocation. */
+        const unsigned slots = 2*processes + 1;
+        unsigned copies = duel_queue_copies(processes, coresize);
+        if (copies > mars->queueSlots/slots) copies = mars->queueSlots/slots;
+        if (copies > 1) queue_end = mars->queueMem + copies*slots;
         int loser = run(CoreEnd, queue_end, warTab,
             early ? 0u - mars->cycles : mars->cycles, pspacesOrigin,
             coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, sizeof(insn_t)*coresize);
+        if (copies > 1) fold_queue(mars, slots, copies*slots);
         if (loser < 0) return 2;
         *death_tab = loser;
         w_t *winner = warTab + loser;

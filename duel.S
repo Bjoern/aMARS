@@ -270,13 +270,9 @@ func_begin duel
         check_survival \ptr
     .endif
 #endif
-#ifdef VARIABLE_PROCS
     mov \ptr,[rsp+queue_start]
 #if !defined(MULTI) && !defined(SOLO)
     sub \ptr,r13
-#endif
-#else
-    mov \ptr,-(8*(2*DUEL_PROCS+1))
 #endif
     jmp .Lresume\@
     .text 0

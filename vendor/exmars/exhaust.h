@@ -300,6 +300,8 @@ typedef struct mars_st {
     int pspacesRotated;
     /* aMARS only. Zero outside a round with known warrior code. */
     unsigned loadedOpcodeLimit;
+    /* Allocated entries in queueMem. */
+    u32_t queueSlots;
 } mars_t;
 
 /* The following holds the order in which opcodes, modifiers, and addr_modes

@@ -16,6 +16,32 @@ static unsigned rnd(unsigned n) {
 static uint64_t hash = 14695981039346656037ULL;
 static void mix(uint32_t x) { hash = (hash ^ x) * 1099511628211ULL; }
 
+/* Hash the queues, survivor list, P-space and core after a round. */
+static void state(mars_t *m) {
+    unsigned n=m->nWarriors, size=m->coresize, limit=m->processes;
+    for (unsigned i=0;i<n;++i) {
+        w_t *w=&m->warTab[i];
+        mix(w->head-m->queueMem);
+        mix(w->tail-m->queueMem);
+        mix(w->succ-m->warTab);
+        mix(w->pred-m->warTab);
+        mix(w->nprocs);
+        insn_t **q=w->head;
+        for (unsigned j=0;j<w->nprocs;++j) {
+            mix((*q-m->coreMem)%size);
+            if (++q==m->queueMem+n*limit+1) q=m->queueMem;
+        }
+        if (q!=w->tail) exit(4);
+        for (unsigned j=0;j<m->pspaceSize;++j)
+            mix(pspace_get(m->pspacesOrigin[i],j));
+    }
+    for (unsigned j=0;j<size;++j) {
+        mix(m->coreMem[j].in);
+        mix(m->coreMem[j].a);
+        mix(m->coreMem[j].b);
+    }
+}
+
 static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
     mars_t *m = calloc(1,sizeof *m);
     m->nWarriors=n;
@@ -70,27 +96,7 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
         if (m->earlyExit && pspace_get(m->pspacesOrigin[0],1)!=7) exit(5);
         mix(alive);
         for (unsigned i=0;i<n-alive;++i) mix(m->deaths[i]);
-        for (unsigned i=0;i<n;++i) {
-            w_t *w=&m->warTab[i];
-            mix(w->head-m->queueMem);
-            mix(w->tail-m->queueMem);
-            mix(w->succ-m->warTab);
-            mix(w->pred-m->warTab);
-            mix(w->nprocs);
-            insn_t **q=w->head;
-            for (unsigned j=0;j<w->nprocs;++j) {
-                mix((*q-m->coreMem)%size);
-                if (++q==m->queueMem+n*limit+1) q=m->queueMem;
-            }
-            if (q!=w->tail) exit(4);
-            for (unsigned j=0;j<m->pspaceSize;++j)
-                mix(pspace_get(m->pspacesOrigin[i],j));
-        }
-        for (unsigned j=0;j<size;++j) {
-            mix(m->coreMem[j].in);
-            mix(m->coreMem[j].a);
-            mix(m->coreMem[j].b);
-        }
+        state(m);
         printf("%u %u %u round %u %016llx\n",size,limit,n,r,(unsigned long long)hash);
     }
     sim_free_bufs(m);
@@ -147,10 +153,48 @@ static void overwrite(unsigned size, unsigned limit) {
     sim_free_bufs(m);
 }
 
+/* Long duels with small process limits, so that every queue wraps often.
+   Lowering the limit after the allocation must not outgrow the buffer. */
+static void queues(unsigned size, unsigned allocated, unsigned count) {
+    mars_t *m = calloc(1,sizeof *m);
+    m->nWarriors=2;
+    m->coresize=size;
+    m->processes=allocated;
+    m->maxWarriorLength=1;
+    if (!sim_alloc_bufs(m)) exit(2);
+    for (unsigned r=0; r<count; ++r) {
+        m->processes = r&1 ? 1+rnd(allocated) : allocated;
+        m->cycles=1+rnd(20000);
+        m->earlyExit=r>>1&1;
+        for (unsigned j=0; j<size; ++j) {
+            static const unsigned char ops[]={EX_SPL,EX_JMP,EX_ADD,EX_DJN,EX_SEQ,EX_SLT};
+            /* A few DATs end some of the rounds. */
+            unsigned op = rnd(size) < r%4 ? EX_DAT : ops[rnd(sizeof ops)];
+            m->coreMem[j]=(insn_t){rnd(size),rnd(size),OP(op,rnd(7),rnd(8),rnd(8))};
+        }
+        m->positions[0]=rnd(size);
+        m->positions[1]=rnd(size);
+        int alive=sim_mw(m,m->positions,m->deaths);
+        if (alive<0) exit(3);
+        mix(alive);
+        if (alive==1) mix(m->deaths[0]);
+        /* An early tie may stop at a different turn than the C reference. */
+        if (!m->earlyExit) state(m);
+        printf("queues %u %u round %u %016llx\n",size,m->processes,r,(unsigned long long)hash);
+    }
+    sim_free_bufs(m);
+}
+
 int main(void) {
     overwrite(97,7);
     overwrite(8000,8);
     overwrite(DUEL_CORE,DUEL_PROCS);
+    queues(97,8,200);
+    queues(8000,1,20);
+    queues(8000,8,200);
+    queues(8000,64,100);
+    queues(8000,1023,40);
+    queues(8000,1024,20);
     run(1,1,1,8067);
     run(13,2,2,200);
     run(16,1,2,200);

@@ -311,6 +311,42 @@ pMARS.
 The sentinel cell after core has not been tried on x86-64, see
 [IDEAS.md](IDEAS.md).
 
+## Longer queues for small process limits
+
+With eight processes, aMARS mispredicted 0.197 jumps per turn against 0.112
+for fMARS, although both had about the same rate on Standard. The two
+warriors share a ring of only 17 queue slots, so its heads and tails wrap
+every few turns. Each wrap jumped to a correction and back, which disturbs the
+jump history that the branch predictor uses.
+
+Duels with small process limits now repeat the ring in a buffer of up to
+2,048 slots, so it rarely wraps. The turn itself has no extra instructions.
+After the round, the bridge moves the live entries to their ordinary slots.
+Limits from half the core size keep the short ring, because the engine looks
+for early ties when a queue wraps.
+
+Standard warriors with 8,000 cells on a Ryzen 9 5900X, counted under WSL:
+
+| Process limit | Cycles per turn, before | Conditional move | Longer queue |
+|---:|---:|---:|---:|
+| 8 | 14.08 | 13.71 | 12.61 |
+
+Total cycles relative to the previous engine at other limits, prototype with
+2,048 slots: -2.9% at 2, -5.5% at 4, -6.5% at 16 and -2.4% at 64.
+
+- With eight processes, mispredictions fell to 0.119 per turn. Hill-specialized
+  Windows builds ran 13% faster (median of three paired passes, [raw
+  timings](benchmarks/data/current.json)). The small build needs 10% fewer cycles.
+- The other four hills changed by less than 0.5% in cycles.
+- A conditional move for the wrap also reduced mispredictions, to 0.139, but it
+  costs instructions on every turn and was 3% slower at 64 processes.
+- Buffers of 256 and 512 slots were up to 3% slower than 2,048.
+- A longer queue on Nano (80 processes) cost 4-30% more cycles, because ties
+  were noticed later.
+
+`tests/schedules.c` covers queues that wrap often and limits lowered after the
+allocation.
+
 ## Separate production and reference interpreters
 
 Production builds select the assembly bridge at compile time. This removes

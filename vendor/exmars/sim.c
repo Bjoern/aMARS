@@ -123,6 +123,20 @@ void sim_free_bufs(void* m)
 }
 
 
+#if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
+/* A short duel queue wraps every few turns, and each wrap disturbs the jump
+ * history used for branch prediction. Repeat such a queue in a longer buffer
+ * so that it rarely wraps. Queues with limits from half the core size stay as
+ * they are, because the engine looks for early ties when they wrap. */
+enum { DUEL_QUEUE = 2048 };
+static u32_t
+duel_queue_copies(u32_t processes, u32_t coresize)
+{
+    if (processes >= coresize/2 || processes >= DUEL_QUEUE/2) return 1;
+    return DUEL_QUEUE / (2*processes + 1);
+}
+#endif
+
 /* allocate everything needed by simulator */
 int sim_alloc_bufs(mars_t* mars) {
     const char *fixed_error = sim_fixed_settings_error(mars);
@@ -163,7 +177,12 @@ int sim_alloc_bufs(mars_t* mars) {
 #else
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
 #endif
-    mars->queueMem = (insn_t**)malloc(sizeof(insn_t*)*(mars->nWarriors * mars->processes + 1));
+    mars->queueSlots = mars->nWarriors * mars->processes + 1;
+#if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
+    if (mars->nWarriors == 2)
+        mars->queueSlots *= duel_queue_copies(mars->processes, mars->coresize);
+#endif
+    mars->queueMem = (insn_t**)malloc(sizeof(insn_t*) * mars->queueSlots);
     mars->warTab = (w_t*)malloc(sizeof(w_t)*mars->nWarriors);
     mars->pspaces = (pspace_t**)malloc(sizeof(pspace_t*)*mars->nWarriors);
     if ((mars->pspacesOrigin = (pspace_t**)malloc(sizeof(pspace_t*)*mars->nWarriors))) {
