@@ -212,6 +212,59 @@ and runtime-sized loops, at the cost of a larger binary. Selection occurs
 once per duel round, with the P-space information normally already known
 from the per-match opcode check. No instruction-level branch is needed.
 
+## Looking up the next handler a turn ahead
+
+Hardware counters on a Ryzen 9 5900X showed about 16.5 cycles, 36
+instructions and 0.30 mispredicted branches per Standard turn. Front-end
+and back-end stalls explained under three of those cycles. Much of the rest
+appears to be wrong-path work while a mispredicted dispatch waits to resolve.
+
+Each turn now looks up the handler for the following turn. By the time a
+jump executes, its queue, core and table loads have usually finished. The
+opponent's queue head cannot change in between, and only MOV.I writes
+opcodes, so MOV.I compares its destination with the opponent's next address
+and repeats the lookup on a match. `tests/schedules.c` covers this case for
+all addressing modes.
+
+The same change gives each hot handler a private tail, since a taken branch
+cost about two cycles. It also aligns hot handlers to 64 bytes, moves
+decrement wraps out of line, uses one load for single-field DJN and stores
+duel queue positions as negative offsets so that the addition detects a wrap.
+
+| Hill | Cycles per turn, before | After | Mispredicts, before | After | Windows throughput |
+|---|---:|---:|---:|---:|---:|
+| Standard | 16.54 | 15.67 | 0.301 | 0.327 | +1.9% |
+| Tiny | 16.77 | 16.32 | 0.277 | 0.307 | +2.0% |
+| Nano | 20.37 | 19.90 | 0.361 | 0.400 | +1.8% |
+| Eight processes | 14.62 | 14.47 | 0.178 | 0.195 | -0.5% |
+| P-space | 14.33 | 13.83 | 0.199 | 0.227 | +4.3% |
+
+Cycle counts come from one user-mode run per build under WSL (median of
+three for P-space). Windows
+figures are medians of paired ratios of the default build, over 5 passes
+(24 for Nano and Eight processes). The clock speed drifted by several
+percent between Windows runs, so treat those as approximate. All pair
+scores matched pMARS. The default executable grew from 1,493,504 to
+1,690,860 bytes. The small build skips the alignment
+and uses [compact dispatch tables](#compact-dispatch-tables).
+
+Hill-specialized builds gained less over the same starting commit, 625e771:
++1.2% on Standard, +2.2% on Nano, +3.5% on Tiny, +0.4% with eight processes and
++2.3% on P-space (medians of 3 paired passes, 9 for Nano and eight
+processes). The [README comparison](README.md#x86-64-cross-engine-comparison)
+improved by more, because its previous timings predated the
+[expanded handlers](#expanded-duel-handlers).
+
+Variants that did not help:
+
+| Change | Result |
+|---|---|
+| Private dispatch for only the top 0, 10, 24 or 60 encodings | Up to 26% more cycles. The M1 preferred about 10 |
+| 32-bit loads and stores for every pointer update | About 3% more cycles on Standard. Partial store forwarding was rare |
+| Expanded handlers on every hill | No measurable change |
+| Handlers spread 512 bytes apart instead of 64 | 1.3-2.7% more cycles on four hills. Instruction fetches from L2 stayed below 0.02 per turn |
+| 32-bit offsets in the dispatch tables | 1,200,876-byte default and 225,280-byte small executable, but 0.6-4.6% more cycles in the default build |
+
 ## Separate production and reference interpreters
 
 Production builds select the assembly bridge at compile time. This removes
@@ -270,7 +323,8 @@ On Windows x86-64 with MinGW-w64 GCC 16.2.0, the default executable was
 Much of the file consists of assembly handlers, tables of 64-bit addresses
 and the relocation records for those addresses.
 
-The optional `py -3 build.py --small` target produced a 299,520-byte CLI.
+The optional `py -3 build.py --small` target produced a 299,520-byte CLI
+(now 225,280, see [below](#compact-dispatch-tables)).
 It links the runtime-sized compact duel engine and multiwarrior scheduler,
 omits the library-only solo trace, and uses `-Os -flto -s`. The CLI still
 supports all Redcode instructions. The default executable retains its
@@ -291,3 +345,23 @@ and parsing and give approximate differences.
 | Standard | 3.888, 4.168 | 4.017, 4.186 | -1.8% |
 | Eight processes | 0.886, 0.916 | 0.889, 0.946 | -1.8% |
 | P-space | 2.838, 2.725 | 2.990, 3.067 | -8.2% |
+
+### Compact dispatch tables
+
+The small build now stores 32-bit offsets in its dispatch tables, which also
+removes their relocation records. Private handler tails had grown it from
+300,032 to 334,336 bytes. The new tables reduced it to 225,280 bytes for one
+more addition per lookup. The default build keeps 64-bit addresses, because
+offsets cost it 0.6-4.6% more cycles.
+
+Cycles per turn of the small configuration on the Ryzen 9 5900X, one run
+each, cross-compiled with Clang and counted under WSL. All pair scores of
+the final version matched pMARS.
+
+| Hill | Original | Private tails and turn-ahead lookup | With compact tables | Change from original |
+|---|---:|---:|---:|---:|
+| Standard | 17.09 | 16.78 | 16.92 | -1.0% |
+| Tiny | 18.13 | 17.88 | 18.67 | +3.0% |
+| Nano | 24.40 | 24.13 | 25.43 | +4.2% |
+| Eight processes | 14.74 | 14.62 | 14.90 | +1.1% |
+| P-space | 15.43 | 15.33 | 15.57 | +0.9% |

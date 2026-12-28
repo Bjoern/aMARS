@@ -72,7 +72,7 @@ driver builds them. The production executable accepts all hills at runtime.
 
 The historical [Ryzen comparison](README.md#x86-64-cross-engine-comparison)
 used Windows, GCC and a different assembly implementation. Even on that
-system, fixed sizing contributed about 4.5% on Standard (4.177 s to 3.998 s).
+system, fixed sizing contributed about 4.3% on Standard (3.967 s to 3.804 s).
 The difference between platforms also depends on the speed of the C
 reference. These runs cannot isolate the effect of CPU architecture.
 

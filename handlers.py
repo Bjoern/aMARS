@@ -165,25 +165,43 @@ def specialize(labels):
     emit_fast(hot, labels, "expanded.inc", key)
 
 
+def inline(target, args):
+    """Finish a hot handler without a jump to a shared tail. Every taken
+    branch costs about two cycles on Zen 3. Conditional jumps and compares
+    fall through to the outcome that keeps a loop or scan going."""
+    body = [] if isinstance(target, str) else list(target[:-1])
+    last = target if isinstance(target, str) else target[-1].split()[1][:-2]
+    if body and body[-1].endswith("jump"+suffix):
+        flip = {"je": "jne", "jne": "je"}[body.pop().split()[0]]
+        body.append(flip+" next"+suffix)
+        last = "jump"
+    return body + ["finish_"+last+args]
+
+
 def emit_fast(hot, labels, filename, key):
     args = r" \n,\other,\otherhead,\tail"
     out = [r".macro fast n,other,otherhead,tail", 'tables', ".balign 64",r"fasttable\n:"]
     for i in range(len(ops) << 9):
         name = f"hot{key(i)}_" if key(i) in hot else "decode"
-        out.append("  .quad "+name+suffix)
+        out.append("  handler_entry "+name+suffix+r",fasttable\n")
     out.append(".text")
     for i in sorted(hot):
         op = i>>9
         mod = (i>>6)&7
         name = ops[op]
         imm_copy = (name == "mov" and mod == 6 and (i&7) == 1)
+        out.append("align_hot")
         out.append(f"hot{i}_"+suffix+":")
+        unused_a = ("djn", "jmn", "jmz")
+        # One load serves both the decrement and the test, unless a
+        # postincrement of B may alias the field being decremented.
+        single_djn = name == "djn" and len(fields[mod]) == 2 and ((i>>3)&7) not in (4,7)
         for a,mode in [(True,i&7),(False,(i>>3)&7)]:
             ptr = "r8" if a else "r9"
-            val = "r10d" if (a or name == "djn") else "r11d"
-            need_ptr = (op != 0 if a else op >= 2)
-            unused = ("djn","jmn","jmz") if a else ("mov",)
-            need_value = name not in simple and name not in unused
+            val = "r10d" if (a or name in unused_a) else "r11d"
+            need_ptr = name not in ("dat", "nop") if a else name not in simple
+            unused = unused_a if a else ("mov",)
+            need_value = name not in simple and name not in unused and not single_djn
             if not need_ptr and mode not in (3,4,6,7):
                 continue
             if imm_copy and a:
@@ -218,11 +236,14 @@ def emit_fast(hot, labels, filename, key):
             out.append("fast_split"+args)
         elif name == "dat":
             out.extend([r"dec dword ptr [rsp+80+4*\n]", r"jz lost\n",
-                        r"dispatch \n,\other,\otherhead,1"])
+                        r"dispatch \n,\other,\otherhead"])
         elif imm_copy:
             out.append(f"fast_copy_imm{args},{i}")
         elif name == "mov" and mod == 6:
             out.append("fast_copy"+args)
+        elif single_djn:
+            out.extend([f"djn_field {2*(fields[mod][1]=='b')}",r"jz next\n",
+                        "mov rbx,r8","queue_dispatch"+args+",1"])
         elif name == "djn":
             # Decrement live memory, branch on the saved operand in r10d.
             for pair in fields[mod].split():
@@ -235,8 +256,13 @@ def emit_fast(hot, labels, filename, key):
                 out.append("cmp r10w,1")
             out.extend([r"je next\n","mov rbx,r8","queue_dispatch"+args+",1"])
         else:
-            target = simple[name] if name in simple else labels[handler(name,mod)]
-            out.append("jmp "+target+suffix)
+            target = simple[name] if name in simple else handler(name, mod)
+            body = inline(target, args)
+            # r11 holds the next handler unless operand B replaced it.
+            if name in simple or name in unused_a:
+                body = [s.replace("r11", "r10") for s in body]
+                body[-1] += ",1"
+            out.extend(body)
     out.append(".endm")
     Path(filename).write_text("\n".join(out)+"\n")
 

@@ -98,7 +98,61 @@ static void run(unsigned size, unsigned limit, unsigned n, unsigned count) {
     sim_free_bufs(m);
 }
 
+/* MOV.I replaces the instruction the opponent executes next. An engine
+   that decodes it ahead of time must notice. Cover every addressing mode,
+   both starting orders, and a live or lethal replacement. An STP elsewhere
+   in core selects the other handler set. */
+static void overwrite(unsigned size, unsigned limit) {
+    mars_t *m = calloc(1,sizeof *m);
+    m->nWarriors=2;
+    m->coresize=size;
+    m->processes=limit;
+    m->maxWarriorLength=1;
+    if (!sim_alloc_bufs(m)) exit(2);
+    for (unsigned k=0; k<512; ++k) {
+        unsigned am=k%8, bm=k/8%8, lethal=k/64&1, second=k/128&1, stp=k/256;
+        unsigned writer=size-2, victim=size/2, src=5, ptr=9;
+        unsigned decrement = bm==EX_BPREDEC || bm==EX_APREDEC;
+        sim_clear_core(m);
+        insn_t replacement={0,1,lethal ? 0 : OP(EX_MOV,EX_mI,0,0)};
+        m->coreMem[victim]=(insn_t){0,1,lethal ? OP(EX_MOV,EX_mI,0,0) : 0};
+        /* A points directly at the source or through a zero offset. */
+        m->coreMem[src]=replacement;
+        if (am==EX_BPREDEC) m->coreMem[src].b=1;
+        if (am==EX_APREDEC) m->coreMem[src].a=1;
+        if (am==EX_BINDIRECT || am==EX_BPOSTINC) m->coreMem[src].b=0;
+        unsigned direct = bm==EX_DIRECT || bm==EX_IMMEDIATE;
+        unsigned distance=(victim+size-ptr)%size+decrement;
+        m->coreMem[ptr].a=m->coreMem[ptr].b=distance;
+        m->coreMem[writer]=(insn_t){(src+size-writer)%size,
+            ((direct ? victim : ptr)+size-writer)%size, OP(EX_MOV,EX_mI,am,bm)};
+        if (stp) m->coreMem[20].in=OP(EX_STP,EX_mAB,0,0);
+        m->positions[second]=writer;
+        m->positions[!second]=victim;
+        for (m->cycles=1; m->cycles<=3; ++m->cycles) {
+            int alive=sim_mw(m,m->positions,m->deaths);
+            if (alive<0) exit(3);
+            mix(alive);
+            if (alive==1) mix(m->deaths[0]);
+            /* The writer moves first here, so only the replacement can run.
+               Immediate A copies the writer and immediate B hits itself. */
+            if (!second && m->cycles==1 && am!=EX_IMMEDIATE && bm!=EX_IMMEDIATE &&
+                alive != (lethal ? 1 : 2)) exit(7);
+            for (unsigned j=0;j<size;++j) {
+                mix(m->coreMem[j].in);
+                mix(m->coreMem[j].a);
+                mix(m->coreMem[j].b);
+            }
+        }
+        printf("overwrite %u %u case %u %016llx\n",size,limit,k,(unsigned long long)hash);
+    }
+    sim_free_bufs(m);
+}
+
 int main(void) {
+    overwrite(97,7);
+    overwrite(8000,8);
+    overwrite(DUEL_CORE,DUEL_PROCS);
     run(1,1,1,8067);
     run(13,2,2,200);
     run(16,1,2,200);

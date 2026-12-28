@@ -50,7 +50,7 @@ def build(output, main, asm, core=8000, processes=8000, *, shared=False, small=F
     if asm:
         defines = ["-DAMARS_PREPARED", "-DAMARS_ASSEMBLY", "-I.", '-DPROGRAM_NAME="aMARS"']
         if small:
-            defines.extend(["-DRUNTIME_ONLY", "-DAMARS_NO_TRACE"])
+            defines.extend(["-DRUNTIME_ONLY", "-DAMARS_NO_TRACE", "-DAMARS_SMALL"])
             sources.extend(["runtime.S", "melee.S"])
         elif ARM64:
             defines.append("-DAMARS_ARM64")

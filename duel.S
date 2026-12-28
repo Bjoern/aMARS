@@ -196,12 +196,16 @@ func_begin duel
     mov r15,[r8+48]
     mov rdi,[r8+8]
     mov rsi,[r8]
+    .irp reg,r14,r15,rdi,rsi
+        sub \reg,r13
+    .endr
     mov dword ptr [rsp+80],1
     mov dword ptr [rsp+84],1
-    jmp fetch0
+    jmp begin
 #endif
 
-/* Check only at a queue head wrap, before committing the dequeue.
+/* fetch keeps the handler in rdx here, so use r8 and r10.
+   Check only at a queue head wrap, before committing the dequeue.
    This adds no instructions to the ordinary non-wrapping path. In
    small-process hills a wrap can happen every few turns, so skip
    the scan unless its interval scales with the size of the core. */
@@ -212,44 +216,48 @@ func_begin duel
     /* Recheck the last DAT, DIV or MOD. MOV.I may have replaced it,
        so only a fresh full scan can prove a tie. */
 #if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS)
-    mov eax,[rsp+cells]
-    inc eax
-    shr eax,1
-    cmp [rsp+limit],eax
+    mov r10d,[rsp+cells]
+    inc r10d
+    shr r10d,1
+    cmp [rsp+limit],r10d
     jb .Lcontinue\@
 #endif
-    mov rdx,[rsp+96]
-    movzx eax,word ptr [rdx+4]
-    sub eax,512
-    cmp eax,13*512
+    mov r8,[rsp+96]
+    movzx r10d,word ptr [r8+4]
+    sub r10d,512
+    cmp r10d,13*512
     jae .Lcontinue\@
 #ifdef VARIABLE_CORE
-    mov rdx,r12
-    sub rdx,[rsp+core_bytes]
+    mov r8,r12
+    sub r8,[rsp+core_bytes]
 #else
-    lea rdx,[r12-6*DUEL_CORE]
+    lea r8,[r12-6*DUEL_CORE]
 #endif
 .Lscan\@:
     /* Only MOV.I copies opcodes. If every cell is SPL through MUL,
        DAT and MOD/DIV cannot appear again. The bridge excludes STP. */
-    movzx eax,word ptr [rdx+4]
-    sub eax,512
-    cmp eax,13*512
+    movzx r10d,word ptr [r8+4]
+    sub r10d,512
+    cmp r10d,13*512
     jae .Lremember\@
-    add rdx,6
-    cmp rdx,r12
+    add r8,6
+    cmp r8,r12
     jb .Lscan\@
     sub \head,8
     jmp tie
 .Lremember\@:
-    mov [rsp+96],rdx
+    mov [rsp+96],r8
 .Lcontinue\@:
 #endif
 .endm
 
+/* Duel queue registers are negative offsets from the queue end in r13,
+   so the addition itself detects the wrap. */
 .macro advance ptr
     add \ptr,8
+#if defined(MULTI) || defined(SOLO)
     cmp \ptr,r13
+#endif
     je .Lwrap\@
 .Lresume\@:
     cold
@@ -264,8 +272,11 @@ func_begin duel
 #endif
 #ifdef VARIABLE_PROCS
     mov \ptr,[rsp+queue_start]
+#if !defined(MULTI) && !defined(SOLO)
+    sub \ptr,r13
+#endif
 #else
-    sub \ptr,(8*(2*DUEL_PROCS+1))
+    mov \ptr,-(8*(2*DUEL_PROCS+1))
 #endif
     jmp .Lresume\@
     .text 0
@@ -287,7 +298,10 @@ func_begin duel
 
 .macro decrement ptr,offset
     sub word ptr [\ptr+\offset],1
-    jnc 1f
+    jc .Ldecwrap\@
+.Ldecafter\@:
+    cold
+.Ldecwrap\@:
 #ifdef VARIABLE_CORE
     load_core
     dec ecx
@@ -295,7 +309,28 @@ func_begin duel
 #else
     mov word ptr [\ptr+\offset],(DUEL_CORE-1)
 #endif
-1:
+    jmp .Ldecafter\@
+    .text 0
+.endm
+
+/* Decrement and test one field with a single load. ZF is set if it reached 0. */
+.macro djn_field offset
+    movzx eax,word ptr [r9+\offset]
+    sub eax,1
+    jc .Ldjnwrap\@
+    mov word ptr [r9+\offset],ax
+.Ldjnafter\@:
+    cold
+.Ldjnwrap\@:
+#ifdef VARIABLE_CORE
+    mov eax,[rsp+cells]
+    dec eax
+#else
+    mov eax,(DUEL_CORE-1)
+#endif
+    mov word ptr [r9+\offset],ax
+    jmp .Ldjnafter\@
+    .text 0
 .endm
 
 /* Cache the effective operand before postincrement, even on alias. */
@@ -375,28 +410,48 @@ bpost\id:
 ready\id:
 .endm
 
-/* The other warrior has a nonempty queue. Its head is independent of
-   our writes, even at process saturation. Look ahead only one PC. The
-   instruction at that PC must be read after this turn's core writes.
-   Generic decoding reuses r11 for operand B and must reload the PC. */
-.macro fetch n,head,cached=0
-    .if \cached
-        mov rbx,r11
-    .else
-        mov rbx,[\head]
-    .endif
-    .if \n
-        mov r11,[r14]
-    .else
-        mov r11,[rdi]
-    .endif
+/* The small build stores 32-bit offsets from the start of the table. They
+   need half the space and no relocations, for one more addition. */
+.macro handler_entry handler,table
+#ifdef AMARS_SMALL
+    .long \handler-\table
+#else
+    .quad \handler
+#endif
+.endm
 
+/* r11 = handler for the instruction at the head of owner's queue. */
+.macro load_target owner,head,scratch=rdx
+    mov rax,[r13+\head]
+    movzx eax,word ptr [rax+4]
+    lea \scratch,[rip+fasttable\owner]
+#ifdef AMARS_SMALL
+    movsxd r11,dword ptr [\scratch+rax*4]
+    add r11,\scratch
+#else
+    mov r11,[\scratch+rax*8]
+#endif
+.endm
+
+/* Start a turn. r11 already holds this turn's handler, looked up at the
+   start of the previous turn. Look up the handler for the turn after this
+   one now. That warrior has a nonempty queue and its head is independent of
+   our writes, even at process saturation. Only the opcode can go stale, and
+   only MOV.I writes opcodes (see copied_next). Handlers that use r11 for
+   operand B repeat the lookup instead. A mispredicted jump then waits for
+   no queue, core or table load. */
+.macro fetch n,head
+    mov rbx,[r13+\head]
+    mov rdx,r11
+    .if \n
+        load_target 0,r14,r8
+    .else
+        load_target 1,rdi,r8
+    .endif
     advance \head
-    movzx eax,word ptr [rbx+4]
     movzx ecx,word ptr [rbx+2]
     address r9,rbx             /* freeze B displacement before A side effects */
-    lea rdx,[rip+fasttable\n]
-    jmp [rdx+rax*8]
+    jmp rdx
 .endm
 
 /* Replicate dispatch after common instructions. Wrapping is rare, so
@@ -430,24 +485,66 @@ ready\id:
     .text 0
 .endm
 
-.macro dispatch n,other,head,cached=0
+.macro dispatch n,other,head
     .if \n
         dec ebp
         jz tie
     .endif
-    fetch \other,\head,\cached
+    fetch \other,\head
 .endm
 
 .macro queue_dispatch n,other,head,tail,cached=0
-    mov [\tail],rbx
+    .if \cached == 0
+        load_target \other,\head
+    .endif
+    mov [r13+\tail],rbx
     advance \tail
-    dispatch \n,\other,\head,\cached
+    dispatch \n,\other,\head
+.endm
+
+.macro align_hot
+#ifndef AMARS_SMALL
+    .p2align 6
+#endif
+.endm
+
+/* Private tails for the hot handlers. A taken branch costs about two
+   cycles on Zen 3, so do not jump to the shared next, skip and jump code.
+   Set cached if the handler left r11 alone. */
+.macro finish_next n,other,head,tail,cached=0
+    add rbx,6
+    cmp rbx,r12
+    je wrapip\n
+    queue_dispatch \n,\other,\head,\tail,\cached
+.endm
+.macro finish_skip n,other,head,tail,cached=0
+    add rbx,12
+    cmp rbx,r12
+    jae wrapskip\n
+    queue_dispatch \n,\other,\head,\tail,\cached
+.endm
+.macro finish_jump n,other,head,tail,cached=0
+    mov rbx,r8
+    queue_dispatch \n,\other,\head,\tail,\cached
+.endm
+
+/* Look up the next handler again if MOV.I replaced its instruction. */
+.macro copied_next other,head
+    cmp r9,[r13+\head]
+    je .Lstale\@
+.Lfresh\@:
+    cold
+.Lstale\@:
+    load_target \other,\head
+    jmp .Lfresh\@
+    .text 0
 .endm
 
 .macro fast_copy n,other,head,tail
     movzx ecx,word ptr [r8+4]
     mov [r9],r10d
     mov [r9+4],cx
+    copied_next \other,\head
     add rbx,6
     cmp rbx,r12
     je wrapip\n
@@ -458,6 +555,7 @@ ready\id:
 .macro fast_copy_imm n,other,head,tail,opc
     mov [r9],r10d
     mov word ptr [r9+4],\opc
+    copied_next \other,\head
     add rbx,6
     cmp rbx,r12
     je wrapip\n
@@ -483,11 +581,11 @@ ready\id:
 #endif
     jae 5f
     inc dword ptr [rsp+80+4*\n]
-    mov [\tail],rbx
+    mov [r13+\tail],rbx
     advance \tail
-    mov [\tail],r8
+    mov [r13+\tail],r8
     advance \tail
-    dispatch \n,\other,\head,1
+    dispatch \n,\other,\head
 4:
     sub rbx,6
     jmp split\n
@@ -497,6 +595,7 @@ ready\id:
 
 .macro decode_operands n
 decode\n:
+    movzx eax,word ptr [rbx+4]  /* fetch only kept the handler address */
     movzx ecx,word ptr [rbx]
     address r8,rbx
     mov ecx,eax
@@ -519,9 +618,9 @@ next\n:
     cmp rbx,r12
     je wrapip\n
 enqueue\n:
-    mov [\tail],rbx
-    advance \tail
+    queue_dispatch \n,\other,\otherhead,\tail
 done\n:
+    load_target \other,\otherhead
     .if \n
         dec ebp
         jz tie
@@ -540,7 +639,7 @@ split\n:
     jb 1f
     wrap_ip
 1:
-    mov [\tail],rbx
+    mov [r13+\tail],rbx
     advance \tail
 #ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
@@ -550,7 +649,7 @@ split\n:
 #endif
     jae 2f
     inc dword ptr [rsp+80+4*\n]
-    mov [\tail],r8
+    mov [r13+\tail],r8
     advance \tail
 2:
     /* Both warriors have at most ebp turns left. Without STP, a
@@ -577,6 +676,8 @@ die\n:
 lost\n:
     mov eax,\n
     jmp finish
+wrapskip\n:
+    sub rbx,12          /* the core may hold a single cell */
 skip\n:
     add rbx,6
     cmp rbx,r12
@@ -606,11 +707,17 @@ copy\n:
 #else
 .include "fast.inc"
 #endif
+begin:
+    load_target 0,r14
+    jmp fetch0
 warrior 0,1,rdi,r15
 warrior 1,0,r14,rsi
 tie:
     mov eax,-1
 finish:
+    .irp reg,r14,r15,rdi,rsi
+        add \reg,r13
+    .endr
     mov rcx,[rsp+72]
     mov [rcx+56],r14
     mov [rcx+48],r15
