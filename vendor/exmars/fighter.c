@@ -13,8 +13,6 @@
 #include "insn_help.h"
 #include "match.h"
 
-/* Largest -F value pMARS accepts (MAXCORESIZE), as in python_mars.c. */
-#define MAX_FIXED_POSITION ((INT_MAX >> 1) + 1)
 /* Limits for 16-bit cells and the persistent handle table. */
 #define MAX_CORESIZE 65535
 #define MAX_HANDLES 1000000

@@ -2761,6 +2761,9 @@ void readargs(int argc, char** argv, mars_t* mars) {
 
     if ( mars->nWarriors == 0 )
         usage();
+    if (mars->fixedPosition && (mars->fixedPosition < (s32_t)mars->minsep ||
+                                mars->fixedPosition > MAX_FIXED_POSITION))
+        panic("fixed position must be 0 or at least the minimum separation (-d)\n");
     if (mars->permutate) {
         /* As pMARS: before assembly, so ROUNDS is predefined to the count. */
         if (mars->nWarriors != 2)
@@ -2781,7 +2784,7 @@ mars_t* init(int argc, char** argv) {
     mars->coresize = EXMARS_INITIAL_CORE;
     mars->processes = EXMARS_INITIAL_PROCESSES;
     mars->maxWarriorLength = EXMARS_DEFAULT_LENGTH;
-    mars->seed = rng((s32_t)time(0)*0x1d872b41);
+    mars->seed = rng((s32_t)((u32_t)time(0) * 0x1d872b41u));
     mars->minsep = EXMARS_DEFAULT_MINSEP;
     mars->nWarriors = 2;
     /* pmars */

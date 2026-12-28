@@ -25,6 +25,12 @@ removed = subprocess.run([cli, "-E"], capture_output=True, text=True)
 if not removed.returncode or "unknown option 'E'" not in removed.stdout + removed.stderr:
     raise RuntimeError("The CLI should reject the retired -E option")
 
+for position, accepted in (("99", False), ("100", True)):
+    run = subprocess.run([cli, "-F", position, "examples/copy.red", "examples/split.red"],
+                         capture_output=True, text=True)
+    if (run.returncode == 0) != accepted:
+        raise RuntimeError(f"-F {position} with the default separation: exit {run.returncode}")
+
 def check(asm, source, *, small=False):
     build("check", source, asm, core, processes, small=small)
     return subprocess.check_output(["./check"+EXE]).splitlines()
@@ -40,6 +46,8 @@ for source in ["tests/check.c", "tests/schedules.c", "tests/trace.c"]:
     print(core, processes, a[-1].decode())
 build("survival", "tests/survival.c", True, core, processes, flags=[src/"match.c"])
 subprocess.run(["./survival"+EXE], check=True)
+build("early", "tests/early.c", True, core, processes)
+subprocess.run(["./early"+EXE], check=True)
 subprocess.run([sys.executable,"tests/pmars_compat/run.py",cli],check=True)
 
 if (core, processes) == (8000, 8000):

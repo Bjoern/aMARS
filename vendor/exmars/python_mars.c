@@ -50,8 +50,6 @@ typedef struct {
 #define N_OPCODES 18
 #define N_MODIFIERS 7
 #define N_MODES 8
-/* Largest -F value pMARS accepts (MAXCORESIZE). */
-#define MAX_FIXED_POSITION ((INT_MAX >> 1) + 1)
 
 
 /*

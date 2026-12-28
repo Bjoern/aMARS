@@ -3,7 +3,11 @@
 #ifndef MATCH_H
 #define MATCH_H
 
+#include <limits.h>
 #include "exhaust.h"
+
+/* Largest -F value pMARS accepts (MAXCORESIZE). */
+#define MAX_FIXED_POSITION ((INT_MAX >> 1) + 1)
 
 /* mars_match() results. On failure mars->errmsg says why. */
 #define MATCH_OK 0
