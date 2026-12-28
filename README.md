@@ -139,7 +139,7 @@ See [solo trace benchmarks](benchmarks/README.md#solo-tracing) (50–65% more tr
 * **[APPLE.md](APPLE.md)** — Apple Silicon ARM64 engine design, optimization experiments, and native fMARS build notes.
 * **[EXPERIMENTS.md](EXPERIMENTS.md)** — x86-64 and ARM64 tuning history, dispatch design, early-tie proofs, and compact Windows build.
 * **[benchmarks/README.md](benchmarks/README.md)** & **[benchmarks/hills/README.md](benchmarks/hills/README.md)** — Hill workloads, measurement methodology, specialization, and solo-trace numbers.
-* **[IDEAS.md](IDEAS.md)** — Untested optimization ideas for x86-64 and ARM64.
+* **[IDEAS.md](IDEAS.md)** — Untested optimization ideas.
 * **[LIBRARY.md](LIBRARY.md)** — Native C API, thread-safe contexts, and Python/Ruby module usage.
 
 Run `python3 test.py` (or `py -3 test.py`) after building to verify assembly vs. C across 32,260 exact rounds, runtime sizing, solo tracing, early ties (including 200,000 random matches with and without the shortcut), pMARS compatibility, and library exports. Build a standalone C reference binary with `python3 build.py --reference`.

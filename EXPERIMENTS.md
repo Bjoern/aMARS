@@ -309,8 +309,8 @@ pMARS.
 - `benchmarks/run.py` links the C reference and the assembly into one program
   with a shared core, so its C engine is now built with 8-byte cells as well.
 
-The sentinel cell after core has not been tried on x86-64, see
-[IDEAS.md](IDEAS.md).
+A [sentinel cell after core](#sentinel-cells-after-core-on-x86-64) did not help
+on x86-64.
 
 ## Longer queues for small process limits
 
@@ -348,6 +348,39 @@ Total cycles relative to the previous engine at other limits, prototype with
 `tests/schedules.c` covers queues that wrap often and limits lowered after the
 allocation. The ARM64 engine uses the same buffer and gained
 [16% with eight processes](APPLE.md#longer-queues-for-small-process-limits).
+
+## Sentinel cells after core on x86-64
+
+Tried and not adopted. The [M1 engine](APPLE.md#eight-byte-core-cells) gained
+about 3% from a cell after core whose handler rewinds the PC. The x86-64
+prototype used two such cells, so that a skip in the last cell also lands on
+one. This removed the end-of-core check from every turn.
+
+The code is on the branch
+[experiment/x86-sentinel](https://github.com/Bjoern/aMARS/tree/experiment/x86-sentinel),
+based on the engine measured here. It may be worth timing on other CPUs.
+
+Per turn on a Ryzen 9 5900X, counted under WSL. Instructions are for the plain
+build. Cycles are means over four builds, with zero, three, six or nine bytes
+of padding before the dispatch jump:
+
+| Hill | Instructions, before | With sentinels | Cycles, before | With sentinels | Change |
+|---|---:|---:|---:|---:|---:|
+| Standard | 34.2 | 32.6 | 15.19 | 15.23 | +0.3% |
+| Tiny | 37.6 | 36.0 | 15.59 | 15.71 | +0.8% |
+| Nano | 37.5 | 35.9 | 19.55 | 19.47 | -0.4% |
+| Eight processes | 37.0 | 35.6 | 12.70 | 12.72 | +0.2% |
+| P-space | 34.7 | 33.2 | 13.33 | 13.13 | -1.5% |
+
+- The compare and its branch are almost free here. The branch is hardly ever
+  taken, so it is predicted well and does not delay other work.
+- Mispredictions depend on where the dispatch jumps are within their 64-byte
+  blocks. On Tiny they ranged from 0.291 to 0.310 per turn between the four
+  sentinel builds. The plain sentinel build was 2.3% slower than the engine
+  there, and the one with three bytes of padding 0.8% faster.
+- One sentinel with a check for longer skips performed the same as two.
+- With two cells, all tests passed on Windows and Linux. Only the
+  default configuration was timed, not the small build.
 
 ## Separate production and reference interpreters
 
