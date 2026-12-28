@@ -60,6 +60,14 @@ rounds, the second won 22 and 59 were drawn. The two rows share the ties.
 The default build creates only aMARS. Python is needed to build it and run
 the test suite. You can run battles directly from the executable.
 
+On Windows, run `py -3 build.py --small` to create `aMARS-small.exe`
+alongside `aMARS.exe`. The smaller CLI retains all battle options, including
+multiwarrior fights and P-space. It uses one compact duel loop for all core
+sizes and process limits. Choose these at runtime with `-s` and `-p`.
+The standard build includes specialized loops and expanded instruction
+handlers for higher throughput. The library and language bindings are
+unchanged.
+
 | Option | Meaning |
 |---|---|
 | `-r 100` | Run 100 rounds. The starting warrior alternates. |
@@ -219,7 +227,7 @@ P-space. The default x86-64 executable specializes 8,000 cells and
 with `py -3 build.py --core 800 --processes 800` and use
 `-s 800 -p 800 -c 8000 -l 20 -d 20` at runtime.
 
-The current x86-64 build selects expanded handlers for cores of **800
+The default x86-64 build selects expanded handlers for cores of **800
 cells or fewer** or when either warrior contains LDP or STP. Other duels
 use compact handlers. [Paired tests](benchmarks/hills/README.md#expanded-instruction-handlers)
 on Windows showed about **21% more throughput on Nano**, **9% on Tiny**
@@ -276,6 +284,7 @@ py -3 test.py
 py -3 test.py --core 80
 ~~~
 
+On Windows the first command also builds and checks the small CLI.
 The second command requires the 80-cell build shown above. The standard
 suite compares 32,260 rounds in exact mode, plus tests for different core sizes,
 process limits, and up to 36 warriors. The low-level scheduler and solo

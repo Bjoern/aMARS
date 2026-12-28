@@ -256,3 +256,32 @@ The Windows CLI shrank from 1,514,666 to 1,494,016 bytes with the same
 handler sets. The Linux CLI shrank from 3,350,448 to 3,338,056 bytes.
 The older Windows CLI at 082af61 was 803,872 bytes. Adding expanded
 handlers and dispatch tables in the same update outweighed the savings.
+
+## Smaller Windows command-line build
+
+On Windows x86-64 with MinGW-w64 GCC 16.2.0, the default executable was
+1,493,504 bytes. Stripping symbols alone reduced it to 1,379,840 bytes.
+Much of the file consists of assembly handlers, tables of 64-bit addresses
+and the relocation records for those addresses.
+
+The optional `py -3 build.py --small` target produced a 299,520-byte CLI.
+It links the runtime-sized compact duel engine and multiwarrior scheduler,
+omits the library-only solo trace, and uses `-Os -flto -s`. The CLI still
+supports all Redcode instructions. The default executable retains its
+specialized loops and automatic handler selection.
+
+The Windows [hill adapter](benchmarks/hills/exhaust_adapter.c) ran with
+the corresponding build flags, prepared matches and early ties enabled.
+The default build specialized 8,000 cells and 8,000 processes. Two passes
+reversed the order of the binaries on each hill. All pair scores matched
+the stored pMARS digests. Throughput change uses total default time divided
+by total small-build time, minus one. These short runs exclude CLI startup
+and parsing and give approximate differences.
+
+| Hill | Default seconds | Small seconds | Small throughput change |
+|---|---:|---:|---:|
+| Nano | 0.272, 0.272 | 0.329, 0.325 | -16.9% |
+| Tiny | 3.308, 3.291 | 3.585, 3.550 | -7.5% |
+| Standard | 3.888, 4.168 | 4.017, 4.186 | -1.8% |
+| Eight processes | 0.886, 0.916 | 0.889, 0.946 | -1.8% |
+| P-space | 2.838, 2.725 | 2.990, 3.067 | -8.2% |

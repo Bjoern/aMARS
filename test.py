@@ -25,8 +25,8 @@ removed = subprocess.run([cli, "-E"], capture_output=True, text=True)
 if not removed.returncode or "unknown option 'E'" not in removed.stdout + removed.stderr:
     raise RuntimeError("The CLI should reject the retired -E option")
 
-def check(asm, source):
-    build("check", source, asm, core, processes)
+def check(asm, source, *, small=False):
+    build("check", source, asm, core, processes, small=small)
     return subprocess.check_output(["./check"+EXE]).splitlines()
 
 for source in ["tests/check.c", "tests/schedules.c", "tests/trace.c"]:
@@ -34,12 +34,21 @@ for source in ["tests/check.c", "tests/schedules.c", "tests/trace.c"]:
     a = check(True, source)
     if c != a:
         raise RuntimeError(next(((x,y) for x,y in zip(c,a) if x!=y), "missing output"))
+    if WINDOWS and (core, processes) == (8000, 8000) and source != "tests/trace.c":
+        if check(True, source, small=True) != c:
+            raise RuntimeError(f"Small Windows engine disagrees with C in {source}")
     print(core, processes, a[-1].decode())
 build("survival", "tests/survival.c", True, core, processes, flags=[src/"match.c"])
 subprocess.run(["./survival"+EXE], check=True)
 subprocess.run([sys.executable,"tests/pmars_compat/run.py",cli],check=True)
 
 if (core, processes) == (8000, 8000):
+    if WINDOWS:
+        build("aMARS-small", src/"pmars.c", True, small=True)
+        small_cli = "./aMARS-small.exe"
+        if Path(small_cli).stat().st_size >= Path(cli).stat().st_size:
+            raise RuntimeError("Small Windows build did not reduce executable size")
+        subprocess.run([sys.executable, "tests/pmars_compat/run.py", small_cli], check=True)
     binding("library", core, processes)
     check_engines(LIBRARY)
     if ARM64:

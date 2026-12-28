@@ -615,6 +615,8 @@ static int sim_proper(mars_t* mars, const field_t *positions, u32_t *deaths) {
 
 #endif /* C reference interpreter */
 
+/* The size-optimized CLI only exposes battles. */
+#ifndef AMARS_NO_TRACE
 #ifndef AMARS_ASSEMBLY
 #undef SIM_TRACE
 #define SIM_FUNCTION sim_trace_loop
@@ -769,3 +771,4 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     if (flags != stack_flags) free(flags);
     return 0;
 }
+#endif /* AMARS_NO_TRACE */
