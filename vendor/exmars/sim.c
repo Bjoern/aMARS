@@ -123,7 +123,7 @@ void sim_free_bufs(void* m)
 }
 
 
-#if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
+#ifdef AMARS_ASSEMBLY
 /* A short duel queue wraps every few turns, and each wrap disturbs the jump
  * history used for branch prediction. Repeat such a queue in a longer buffer
  * so that it rarely wraps. Queues with limits from half the core size stay as
@@ -178,7 +178,7 @@ int sim_alloc_bufs(mars_t* mars) {
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
 #endif
     mars->queueSlots = mars->nWarriors * mars->processes + 1;
-#if defined(AMARS_ASSEMBLY) && !defined(AMARS_ARM64)
+#ifdef AMARS_ASSEMBLY
     if (mars->nWarriors == 2)
         mars->queueSlots *= duel_queue_copies(mars->processes, mars->coresize);
 #endif

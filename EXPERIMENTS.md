@@ -16,7 +16,8 @@ counting full cycles on Player B only, selectively direct-threading the top
 fetch and dispatch lookup over queue bookkeeping added another 8% geomean,
 for 23–40% over the original ARM64 port. Eight-byte core cells that
 store their handler offset and a sentinel cell after core then raised this to
-30–54%. Compile-time
+30–54%, and longer queues for small process limits brought eight processes to
+79%. Compile-time
 hill sizes gave no consistent advantage, so the production loop keeps
 runtime sizing. The log includes the [native fMARS build fixes](APPLE.md#native-fmars)
 and [reproduction commands](APPLE.md#reproduce).
@@ -345,7 +346,8 @@ Total cycles relative to the previous engine at other limits, prototype with
   were noticed later.
 
 `tests/schedules.c` covers queues that wrap often and limits lowered after the
-allocation.
+allocation. The ARM64 engine uses the same buffer and gained
+[16% with eight processes](APPLE.md#longer-queues-for-small-process-limits).
 
 ## Separate production and reference interpreters
 

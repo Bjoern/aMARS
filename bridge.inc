@@ -18,7 +18,6 @@ typedef __attribute__((ms_abi)) int engine(insn_t*, insn_t**, w_t*, u32_t, pspac
 extern engine duel, runtime_duel, melee;
 #endif
 
-#ifndef AMARS_ARM64
 /* Move the live entries of a repeated duel queue to their ordinary slots. */
 static void fold_queue(mars_t *mars, unsigned slots, unsigned size)
 {
@@ -40,7 +39,6 @@ static void fold_queue(mars_t *mars, unsigned slots, unsigned size)
         }
     }
 }
-#endif
 
 static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
 {
@@ -103,11 +101,19 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         for (unsigned id = 0; id < nwar; ++id)
             pspacesOrigin[id]->lastresult %= coresize;
 
+    /* The caller may have changed the limits since the allocation. */
+    const unsigned slots = nwar*processes + 1;
+    unsigned copies = nwar == 2 ? duel_queue_copies(processes, coresize) : 1;
+    if (copies > mars->queueSlots/slots) copies = mars->queueSlots/slots;
+    if (copies > 1) queue_end = mars->queueMem + copies*slots;
+
 #ifdef AMARS_ARM64
     arm_engine *run = nwar == 2 ? arm_duel : arm_round;
-    return run(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles,
+    int alive = run(CoreEnd, queue_end, &warTab[nwar-1], nwar * mars->cycles,
                      pspacesOrigin, coresize, processes, mars->queueMem, nwar,
                      death_tab, pspaceSize, nwar == 2 && mars->earlyExit && limit <= EX_STP);
+    if (copies > 1) fold_queue(mars, slots, copies*slots);
+    return alive;
 #else
     if (nwar == 2) {
         int early = mars->earlyExit && limit <= EX_STP;
@@ -127,11 +133,6 @@ static int sim_proper(mars_t *mars, const field_t *starts, u32_t *death_tab)
         extern int use_expanded;
         if (use_expanded) run = expanded_duel;
 #endif
-        /* The caller may have changed the limits since the allocation. */
-        const unsigned slots = 2*processes + 1;
-        unsigned copies = duel_queue_copies(processes, coresize);
-        if (copies > mars->queueSlots/slots) copies = mars->queueSlots/slots;
-        if (copies > 1) queue_end = mars->queueMem + copies*slots;
         int loser = run(CoreEnd, queue_end, warTab,
             early ? 0u - mars->cycles : mars->cycles, pspacesOrigin,
             coresize, processes, mars->queueMem, nwar, death_tab, pspaceSize, sizeof(insn_t)*coresize);

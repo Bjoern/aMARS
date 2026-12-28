@@ -12,7 +12,7 @@ macOS scheduled the thread without CPU pinning.
 | Standard | 13,688 | 4.492 | 3.434 | 3.100 | 5.636 | 4.749 | +45.3% | +11.0% | +82.0% | +53.5% |
 | Nano | 173,950 | 0.257 | 0.213 | 0.198 | 0.302 | 0.339 | +30.0% | +7.7% | +53.6% | +70.6% |
 | Tiny | 120,000 | 3.669 | 2.721 | 2.447 | 4.477 | 3.940 | +50.2% | +11.0% | +83.4% | +61.0% |
-| Eight processes | 13,688 | 0.908 | 0.635 | 0.589 | 0.978 | 0.854 | +54.2% | +8.0% | +66.0% | +45.1% |
+| Eight processes | 13,688 | 0.903 | 0.633 | 0.505 | 0.975 | 0.850 | +78.8% | +25.0% | +93.2% | +68.5% |
 | P-space | 11,024 | 2.924 | 2.107 | 1.916 | 3.677 | — | +52.3% | +10.0% | +91.8% | — |
 
 Times are seconds per full pass, reported as medians of four
@@ -21,7 +21,9 @@ gains use the median of the four within-pass time ratios.
 Original is the first Apple Silicon port. Previous is the dual-loop engine
 with 6-byte core cells at 625e771. Both were rebuilt alongside the new
 engine. fMARS used the binaries generated for the preceding measurement.
-The laptop ran on AC power with Low Power Mode off.
+The laptop ran on AC power with Low Power Mode off. Eight processes was
+measured again, in its own four passes, after adding
+[longer queues](#longer-queues-for-small-process-limits).
 See the [final timings](benchmarks/data/apple-m1-wide.json),
 [dual-loop engine](benchmarks/data/apple-m1-final.json),
 [intermediate two-loop build](benchmarks/data/apple-m1-duel.json) and
@@ -72,7 +74,7 @@ driver builds them. The production executable accepts all hills at runtime.
 
 The historical [Ryzen comparison](README.md#x86-64-cross-engine-comparison)
 used Windows, GCC and a different assembly implementation. Even on that
-system, fixed sizing contributed about 4.3% on Standard (3.967 s to 3.804 s).
+system, fixed sizing contributed about 4.6% on Standard (3.877 s to 3.706 s).
 The difference between platforms also depends on the speed of the C
 reference. These runs cannot isolate the effect of CPU architecture.
 
@@ -141,6 +143,26 @@ page is a separate four-pass run on AC power.
 The multiwarrior and solo loops use the same cells but still dispatch
 through a table. The x86-64 engines store a handler number instead of an
 offset, see the [experiment log](EXPERIMENTS.md#eight-byte-core-cells-on-x86-64).
+
+### Longer queues for small process limits
+
+The x86-64 engine repeats short duel queues in a buffer of up to 2,048 slots
+so that they rarely wrap (see the
+[experiment log](EXPERIMENTS.md#longer-queues-for-small-process-limits)).
+The ARM64 engine now does the same through the shared bridge. Its assembly did
+not change. A head that wraps leaves the normal dispatch path, which with
+eight processes happened every 17 turns of each warrior.
+
+Each row compares with the engine before this change on the Standard
+warriors, using two passes in reversed order. Pair scores matched.
+
+| Process limit | 1 | 2 | 4 | 8 | 16 | 64 | 512 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Throughput | +1.2% | +6.4% | +6.5% | +16.1% | +11.6% | +2.9% | -0.5% |
+
+Buffers of 512, 2,048 and 8,192 slots gave +16.0%, +16.1% and +16.9% with
+eight processes. The size used on x86-64 stays. Limits from half the core
+size keep the short queue, so Standard, Tiny, Nano and P-space are unaffected.
 
 ## Native fMARS
 

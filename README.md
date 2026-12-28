@@ -29,10 +29,10 @@ Apple M1, Apple Clang 21.0.0, four alternating passes ([raw timings](benchmarks/
 | Standard | 13,688 | 5.636 | 4.749 | **3.100** | **+82.0% (1.82×)** | **+53.5% (1.54×)** |
 | Nano | 173,950 | 0.302 | 0.339 | **0.198** | **+53.6% (1.54×)** | **+70.6% (1.71×)** |
 | Tiny | 120,000 | 4.477 | 3.940 | **2.447** | **+83.4% (1.83×)** | **+61.0% (1.61×)** |
-| Eight processes | 13,688 | 0.978 | 0.854 | **0.589** | **+66.0% (1.66×)** | **+45.1% (1.45×)** |
+| Eight processes | 13,688 | 0.975 | 0.850 | **0.505** | **+93.2% (1.93×)** | **+68.5% (1.68×)** |
 | P-space | 11,024 | 3.677 | — | **1.916** | **+91.8% (1.92×)** | — |
 
-Throughput gains are medians of the four within-pass ratios. Compared to the original ARM64 port, the current engine adds 30–54% across the five hills.
+Throughput gains are medians of the four within-pass ratios. Compared to the original ARM64 port, the current engine adds 79% with eight processes and 30–52% on the other hills.
 
 ### x86-64 cross-engine comparison
 

@@ -106,36 +106,36 @@
     ],
     "limited": [
       {
-        "exMARS": 0.977854,
+        "exMARS": 0.999517,
         "rounds": 13688,
-        "baseline": 0.907499,
-        "previous": 0.634722,
-        "aMARS": 0.58962,
-        "fMARS": 0.85336
+        "baseline": 0.931375,
+        "previous": 0.658367,
+        "aMARS": 0.531819,
+        "fMARS": 0.877062
       },
       {
-        "fMARS": 0.854118,
+        "fMARS": 0.84906,
         "rounds": 13688,
-        "aMARS": 0.589028,
-        "previous": 0.635083,
-        "baseline": 0.907959,
-        "exMARS": 0.978732
+        "aMARS": 0.501826,
+        "previous": 0.630467,
+        "baseline": 0.90148,
+        "exMARS": 0.974763
       },
       {
-        "exMARS": 0.978312,
+        "exMARS": 0.974213,
         "rounds": 13688,
-        "baseline": 0.910374,
-        "previous": 0.635082,
-        "aMARS": 0.587237,
-        "fMARS": 0.85829
+        "baseline": 0.900722,
+        "previous": 0.627976,
+        "aMARS": 0.504933,
+        "fMARS": 0.851204
       },
       {
-        "fMARS": 0.854838,
+        "fMARS": 0.84899,
         "rounds": 13688,
-        "aMARS": 0.588864,
-        "previous": 0.636472,
-        "baseline": 0.908759,
-        "exMARS": 0.97601
+        "aMARS": 0.504274,
+        "previous": 0.635257,
+        "baseline": 0.903984,
+        "exMARS": 0.975292
       }
     ],
     "pspace": [
