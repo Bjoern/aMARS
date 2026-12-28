@@ -4,148 +4,148 @@
   "runs": {
     "standard": [
       {
-        "exMARS": 5.691993,
+        "exMARS": 5.951071,
         "rounds": 13688,
-        "baseline": 4.553471,
-        "aMARS": 4.125027,
-        "fMARS": 4.973549
+        "baseline": 4.714198,
+        "aMARS": 3.694303,
+        "fMARS": 5.075716
       },
       {
-        "fMARS": 4.923458,
+        "fMARS": 5.02931,
         "rounds": 13688,
-        "aMARS": 3.738308,
-        "baseline": 4.58514,
-        "exMARS": 5.7182
+        "aMARS": 3.63442,
+        "baseline": 4.792023,
+        "exMARS": 6.004997
       },
       {
-        "exMARS": 5.715806,
+        "exMARS": 6.011482,
         "rounds": 13688,
-        "baseline": 4.565318,
-        "aMARS": 3.715818,
-        "fMARS": 4.842183
+        "baseline": 5.165112,
+        "aMARS": 3.665209,
+        "fMARS": 5.083865
       },
       {
-        "fMARS": 4.890411,
+        "fMARS": 5.140136,
         "rounds": 13688,
-        "aMARS": 3.729431,
-        "baseline": 4.631214,
-        "exMARS": 5.828788
+        "aMARS": 3.660787,
+        "baseline": 4.790229,
+        "exMARS": 5.960779
       }
     ],
     "nano": [
       {
-        "exMARS": 0.30727,
+        "exMARS": 0.321733,
         "rounds": 173950,
-        "baseline": 0.261285,
-        "aMARS": 0.224209,
-        "fMARS": 0.340382
+        "baseline": 0.272731,
+        "aMARS": 0.222742,
+        "fMARS": 0.368521
       },
       {
-        "fMARS": 0.339864,
+        "fMARS": 0.355758,
         "rounds": 173950,
-        "aMARS": 0.222691,
-        "baseline": 0.263052,
-        "exMARS": 0.31258
+        "aMARS": 0.219822,
+        "baseline": 0.274139,
+        "exMARS": 0.322754
       },
       {
-        "exMARS": 0.325091,
+        "exMARS": 0.316109,
         "rounds": 173950,
-        "baseline": 0.280064,
-        "aMARS": 0.240536,
-        "fMARS": 0.351249
+        "baseline": 0.269876,
+        "aMARS": 0.22417,
+        "fMARS": 0.349547
       },
       {
-        "fMARS": 0.342826,
+        "fMARS": 0.363803,
         "rounds": 173950,
-        "aMARS": 0.22454,
-        "baseline": 0.27251,
-        "exMARS": 0.31031
+        "aMARS": 0.235613,
+        "baseline": 0.2904,
+        "exMARS": 0.353204
       }
     ],
     "tiny": [
       {
-        "exMARS": 4.538927,
+        "exMARS": 5.000536,
         "rounds": 120000,
-        "baseline": 3.79351,
-        "aMARS": 3.01624,
-        "fMARS": 3.971872
+        "baseline": 3.972533,
+        "aMARS": 2.960105,
+        "fMARS": 4.154487
       },
       {
-        "fMARS": 3.956513,
+        "fMARS": 4.171276,
         "rounds": 120000,
-        "aMARS": 3.011861,
-        "baseline": 3.721142,
-        "exMARS": 4.608964
+        "aMARS": 2.89223,
+        "baseline": 3.896864,
+        "exMARS": 4.80716
       },
       {
-        "exMARS": 4.621844,
+        "exMARS": 4.918825,
         "rounds": 120000,
-        "baseline": 3.912816,
-        "aMARS": 3.040727,
-        "fMARS": 4.163729
+        "baseline": 4.021546,
+        "aMARS": 2.985076,
+        "fMARS": 4.328461
       },
       {
-        "fMARS": 4.139726,
+        "fMARS": 4.367222,
         "rounds": 120000,
-        "aMARS": 3.178614,
-        "baseline": 3.75461,
-        "exMARS": 4.719965
+        "aMARS": 2.956109,
+        "baseline": 4.09769,
+        "exMARS": 4.886181
       }
     ],
     "limited": [
       {
-        "exMARS": 0.994838,
+        "exMARS": 1.066131,
         "rounds": 13688,
-        "baseline": 0.928319,
-        "aMARS": 0.735027,
-        "fMARS": 0.863317
+        "baseline": 1.004182,
+        "aMARS": 0.718325,
+        "fMARS": 0.940429
       },
       {
-        "fMARS": 0.864942,
+        "fMARS": 1.006832,
         "rounds": 13688,
-        "aMARS": 0.735457,
-        "baseline": 0.92348,
-        "exMARS": 0.989727
+        "aMARS": 0.728771,
+        "baseline": 1.011652,
+        "exMARS": 1.067041
       },
       {
-        "exMARS": 0.999814,
+        "exMARS": 1.050278,
         "rounds": 13688,
-        "baseline": 0.930042,
-        "aMARS": 0.746052,
-        "fMARS": 0.932695
+        "baseline": 0.966876,
+        "aMARS": 0.691696,
+        "fMARS": 0.910747
       },
       {
-        "fMARS": 1.022726,
+        "fMARS": 0.9168,
         "rounds": 13688,
-        "aMARS": 0.782024,
-        "baseline": 0.929598,
-        "exMARS": 0.999547
+        "aMARS": 0.707649,
+        "baseline": 1.001403,
+        "exMARS": 1.03901
       }
     ],
     "pspace": [
       {
-        "exMARS": 3.750119,
+        "exMARS": 3.94891,
         "rounds": 11024,
-        "baseline": 3.049259,
-        "aMARS": 2.389045
+        "baseline": 3.115306,
+        "aMARS": 2.299047
       },
       {
-        "aMARS": 2.363243,
+        "aMARS": 2.273275,
         "rounds": 11024,
-        "baseline": 2.961647,
-        "exMARS": 3.743962
+        "baseline": 3.181911,
+        "exMARS": 3.952706
       },
       {
-        "exMARS": 3.833658,
+        "exMARS": 3.985532,
         "rounds": 11024,
-        "baseline": 3.00319,
-        "aMARS": 2.452952
+        "baseline": 3.137465,
+        "aMARS": 2.256856
       },
       {
-        "aMARS": 2.427539,
+        "aMARS": 2.239669,
         "rounds": 11024,
-        "baseline": 3.034519,
-        "exMARS": 3.837717
+        "baseline": 3.156441,
+        "exMARS": 3.929266
       }
     ]
   },

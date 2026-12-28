@@ -2,13 +2,13 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from build import prepare, build, settings, executable, binding, src, EXE, WINDOWS, LIBRARY, ARM64
+from build import prepare, build, settings, executable, binding, src, EXE, WINDOWS, LIBRARY, ARM64, DARWIN
 
 core, processes = settings()
 prepare()
 
 def check_engines(path):
-    nm = ["nm", "-U"] if ARM64 else ["nm", "--defined-only"]
+    nm = ["nm", "-U"] if DARWIN else ["nm", "--defined-only"]
     symbols = {line.split()[-1].split(".")[0].lstrip("_") for line in
                subprocess.check_output([*nm, path], text=True).splitlines()
                if line.split()}
@@ -51,7 +51,7 @@ if (core, processes) == (8000, 8000):
         subprocess.run([sys.executable, "tests/pmars_compat/run.py", small_cli], check=True)
     binding("library", core, processes)
     check_engines(LIBRARY)
-    if ARM64:
+    if DARWIN:
         declared = set(re.findall(r"\b((?:amars|ex)_\w+)\(", Path("amars.h").read_text()))
         exports = subprocess.check_output(["nm", "-gU", LIBRARY], text=True)
         exported = {line.split()[-1][1:] for line in exports.splitlines() if line.split()}
@@ -63,7 +63,7 @@ if (core, processes) == (8000, 8000):
     for client in ("native", "contexts"):
         output = f"{client}-test"+EXE
         # Look up the library next to the test executable.
-        link = [] if WINDOWS else ["-pthread", "-Wl,-rpath,@loader_path" if ARM64 else "-Wl,-rpath,$ORIGIN"]
+        link = [] if WINDOWS else ["-pthread", "-Wl,-rpath,@loader_path" if DARWIN else "-Wl,-rpath,$ORIGIN"]
         subprocess.run(["gcc", f"tests/{client}.c", "-L.", "-lamars", *link, "-o", output], check=True)
         # Invalid parser inputs deliberately produce diagnostics on stderr.
         result = subprocess.run(["./"+output], stderr=subprocess.PIPE)

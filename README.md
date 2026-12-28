@@ -2,7 +2,7 @@
 
 **aMARS is the fastest published [Core War](https://corewar.co.uk/) emulator
 we’ve tested in single-threaded duels.** It led every [benchmark workload](#performance)
-on both Apple Silicon and x86-64. On the Standard hill, aMARS ran **53% more
+on both Apple Silicon and x86-64. On the Standard hill, aMARS ran **63% more
 rounds per second than exMARS on an Apple M1** and **81% more on a Ryzen 9 5900X**.
 
 aMARS runs on **macOS on Apple Silicon, Linux x86-64 and Windows x86-64**.
@@ -184,23 +184,24 @@ support. See the [hill settings and methodology](benchmarks/hills/README.md).
 
 ### Apple Silicon cross-engine comparison
 
-On the Apple M1, aMARS ran **1.53× as many Standard rounds per second
-as exMARS** and **1.31× as many as fMARS**. The optimized loop improved
-throughput by 17–25% over the original ARM64 port across the five hills.
+On the Apple M1, aMARS ran **1.63× as many Standard rounds per second
+as exMARS** and **1.39× as many as fMARS**. The optimized loop improved
+throughput by 23–40% over the original ARM64 port across the five hills.
 
 | Workload | Rounds | exMARS | fMARS | Original aMARS | Optimized aMARS | vs exMARS |
 |---|---:|---:|---:|---:|---:|---:|
-| Nano | 173,950 | 0.311 | 0.342 | 0.268 | 0.224 | 1.38× |
-| Tiny | 120,000 | 4.615 | 4.056 | 3.774 | 3.028 | 1.51× |
-| Standard | 13,688 | 5.717 | 4.907 | 4.575 | 3.734 | 1.53× |
-| Eight processes | 13,688 | 0.997 | 0.899 | 0.929 | 0.741 | 1.34× |
-| P-space | 11,024 | 3.792 | n/a | 3.019 | 2.408 | 1.58× |
+| Nano | 173,950 | 0.322 | 0.360 | 0.273 | 0.223 | 1.46× |
+| Tiny | 120,000 | 4.903 | 4.250 | 3.997 | 2.958 | 1.66× |
+| Standard | 13,688 | 5.983 | 5.080 | 4.791 | 3.663 | 1.63× |
+| Eight processes | 13,688 | 1.058 | 0.929 | 1.003 | 0.713 | 1.48× |
+| P-space | 11,024 | 3.951 | n/a | 3.147 | 2.265 | 1.75× |
 
 Apple Clang 21.0.0 built all three engines for macOS. We reversed the
 engine order on alternate passes and took the median of four throughput
 ratios. The [M1 experiment log](APPLE.md) explains why
-the production build uses separate warrior loops, queue lookahead and
-multiply-add addressing while keeping hill sizes configurable at runtime.
+the production build uses separate warrior loops, pinned dispatch tables,
+register process counts, selective direct-threading, early-fetch scheduling
+and multiply-add addressing while keeping hill sizes configurable at runtime.
 See the [raw M1 timings](benchmarks/data/apple-m1-final.json).
 
 ### x86-64 cross-engine comparison

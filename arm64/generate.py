@@ -24,9 +24,8 @@ def address(ptr, base, duel, offset=14):
 
 
 def decrement(ptr, off):
-    return [f"ldrh w14, [{ptr}, #{off}]", "subs w14, w14, #1",
-            "add w15, w14, w5", "csel w14, w15, w14, lo",
-            f"strh w14, [{ptr}, #{off}]"]
+    return ["sub w15, w5, #1", f"ldrh w14, [{ptr}, #{off}]", "subs w14, w14, #1",
+            "csel w14, w15, w14, lo", f"strh w14, [{ptr}, #{off}]"]
 
 
 def operand(mode, first, op, trace, duel):
@@ -39,7 +38,8 @@ def operand(mode, first, op, trace, duel):
         return []
     lines = []
     if mode == 1:
-        lines.append(f"mov {ptr}, x8")
+        if not first or trace or op not in ("dat", "copy", "mov", "add", "sub", "mul", "div", "mod", "ldp", "stp", "nop", "slt"):
+            lines.append(f"mov {ptr}, x8")
     elif first:
         lines.append("ldrh w14, [x8]")
         lines += address(ptr, "x8", duel)
@@ -54,17 +54,19 @@ def operand(mode, first, op, trace, duel):
             lines += decrement(ptr, off)
         else:
             lines.append(f"ldrh w14, [{ptr}, #{off}]")
-        if post:
+        if post and need:
             lines.append(f"add x17, {ptr}, #{off}")
         if need:
             lines += address(ptr, ptr, duel)
     # Save the value before postincrement even when the pointer aliases it.
     if not short and op not in (("jmp", "nop", "jmz", "jmn", "djn") if first
-                                else ("jmp", "nop", "mov", "copy")):
-        lines.append(f"ldr {val}, [{ptr}]")
+                                else ("jmp", "nop", "mov", "copy", "ldp")):
+        src = "x8" if (mode == 1 and first and not trace and op in ("copy", "mov", "add", "sub", "mul", "div", "mod", "ldp", "stp", "slt")) else ptr
+        lines.append(f"ldr {val}, [{src}]")
     if post:
+        dst = "[x17]" if need else f"[{ptr}, #{off}]"
         lines += ["add w14, w14, #1", "cmp w14, w5", "csel w14, wzr, w14, eq",
-                  f"strh w14, [x17]"]
+                  f"strh w14, {dst}"]
     if trace and read and mode != 1:
         lines += mark(ptr, 2)
     return lines
@@ -92,13 +94,16 @@ def handler(op, mod, trace, duel):
         dest = 2 if b == "b" else 0
         # In duels x23 holds the opponent's next PC, so load the slot
         # count only in P-space handlers.
-        slots, warrior = ("w17", r"\warrior") if duel else ("w23", "x2")
+        slots = "w17" if duel else "w23"
         if duel:
-            lines.append("ldr w17, [sp, #96]")
+            lines.append("ldr w17, [sp, #ARG_SLOT(2)]")
         lines += [extract("w14", "w11", a) if op == "ldp" else extract("w14", "w12", b),
-                  f"udiv w15, w14, {slots}", f"msub w14, w15, {slots}, w14",
-                  f"ldr w15, [{warrior}, #40]", "load_space" if duel else "ldr x15, [x4, x15, lsl #3]",
-                  "ldr x16, [x15]", "add x15, x15, #20",  # private slot zero
+                  f"udiv w15, w14, {slots}", f"msub w14, w15, {slots}, w14"]
+        if duel:
+            lines.append(r"load_space \pspace_off")
+        else:
+            lines += ["ldr w15, [x2, #40]", "ldr x15, [x4, x15, lsl #3]"]
+        lines += ["ldr x16, [x15]", "add x15, x15, #20",  # private slot zero
                   "add x16, x16, x14, lsl #1", "cmp w14, #0", "csel x15, x15, x16, eq"]
         if op == "ldp":
             lines += ["ldrh w14, [x15]", f"strh w14, [x10, #{dest}]"]
@@ -120,18 +125,24 @@ def handler(op, mod, trace, duel):
         if mod == 6 and op != "slt":
             lines += ["ldrh w14, [x9, #4]", "ldrh w15, [x10, #4]",
                       "cmp w14, w15", f"b.ne {fail}"]
-        for a, b in pairs:
-            lines += [extract("w14", "w11", a), extract("w15", "w12", b),
-                      "cmp w14, w15", f"b.{'hs' if op == 'slt' else 'ne'} {fail}"]
+        if len(pairs) == 2 and op != "slt":
+            if pairs[0][0] == "b":
+                lines.append("ror w11, w11, #16")
+            lines += ["cmp w11, w12", f"b.ne {fail}"]
+        else:
+            for a, b in pairs:
+                lines += [extract("w14", "w11", a), extract("w15", "w12", b),
+                          "cmp w14, w15", f"b.{'hs' if op == 'slt' else 'ne'} {fail}"]
         return lines + [f"b {success}"]
     else:
         divide = op in ("div", "mod")
         for a, b in pairs:
             lines += [extract("w14", "w11", a), extract("w15", "w12", b)]
-            if divide:
+            if op == "div":
                 # A zero divisor kills the process after the other field commits.
-                lines += ["cbz w14, 1f", "udiv w16, w15, w14",
-                          "mov w15, w16" if op == "div" else "msub w15, w16, w14, w15"]
+                lines += ["cbz w14, 1f", "udiv w15, w15, w14"]
+            elif op == "mod":
+                lines += ["cbz w14, 1f", "udiv w16, w15, w14", "msub w15, w16, w14, w15"]
             elif op == "mul":
                 lines += ["mul w15, w15, w14", "udiv w16, w15, w5", "msub w15, w16, w5, w15"]
             elif op == "add":
@@ -153,15 +164,21 @@ def handler(op, mod, trace, duel):
     return lines + ["b Lnext"]
 
 
-def generate():
+def generate(threaded_n=10, cluster=True):
     counts = json.loads(Path("tuning/profile.json").read_text())
-    hot = {int(i) for i in sorted(counts, key=counts.get, reverse=True)[:128]}
+    ranked = [int(i) for i in sorted(counts, key=counts.get, reverse=True)]
+    hot = set(ranked[:128])
+    threaded = set(ranked[:threaded_n])
     for filename in ("round.inc", "duel.inc", "trace.inc"):
         trace = filename == "trace.inc"
         duel = filename == "duel.inc"
         bodies = {}
-        def label(lines):
-            return bodies.setdefault(tuple(lines), f"Lbody{len(bodies)}")
+        weights = {}
+        def label(lines, weight=0):
+            key = tuple(lines)
+            name = bodies.setdefault(key, f"Lbody{len(bodies)}")
+            weights[key] = weights.get(key, 0) + weight
+            return name
 
         handlers = []
         table = []
@@ -171,6 +188,8 @@ def generate():
                     target = "Ldie"
                 elif op in simple:
                     target = "L" + simple[op]
+                elif op == "mov" and mod == 6 and not trace:
+                    target = "Lnext"
                 else:
                     target = label(handler(op, mod, trace, duel))
                 handlers.append(target)
@@ -179,6 +198,7 @@ def generate():
                     if mod == 7:
                         table.append("Ldie")
                         continue
+                    w = counts.get(str(i), 0)
                     kind = "copy" if op == "mov" and mod == 6 else op
                     # Cold encodings share a decoder for each pair of modes.
                     direct = i in hot or kind in ("dat", "spl", "copy")
@@ -190,19 +210,58 @@ def generate():
                         # MOV.I with immediate A already has its opcode in w13.
                         if (mode & 7) != 1:
                             body.append("ldrh w13, [x9, #4]")
-                        body += ["str w11, [x10]", "strh w13, [x10, #4]", "b Lnext"]
+                        body += ["str w11, [x10]", "strh w13, [x10, #4]"]
+                        body.append(r"next_dispatch_\side" if duel and i in threaded else "b Lnext")
+                    elif duel and i in threaded:
+                        if op == "dat":
+                            body.append(r"die_dispatch_\side")
+                        elif op == "spl":
+                            body.append(r"split_dispatch_\side")
+                        elif op == "jmp":
+                            body.append(r"jump_dispatch_\side")
+                        elif op == "nop":
+                            body.append(r"next_dispatch_\side")
+                        elif op in ("djn", "jmz", "jmn"):
+                            pairs = fields[mod].split()
+                            if op == "djn":
+                                for _, b in pairs:
+                                    body += decrement("x10", 2 if b == "b" else 0)
+                            body += ["ldrh w13, [x23, #4]", "ldrh w10, [x23, #2]"]
+                            if len(pairs) == 1:
+                                body.append(extract("w12", "w12", pairs[0][1]))
+                            body.append("step_pc")
+                            if op == "djn" and len(pairs) == 2:
+                                body += ["mov w14, #65537", "cmp w12, w14"]
+                            else:
+                                body.append(f"cmp w12, #{int(op == 'djn')}")
+                            cond = "eq" if op == "jmz" else "ne"
+                            body += [f"csel x8, x9, x8, {cond}", r"enqueue \tail, x8",
+                                     r"ldrsw x15, [\other_disp, w13, uxtw #2]", r"finish_dispatch_\side"]
+                        else:
+                            h = handler(op, mod, trace, duel)
+                            if h[-1] == "b Lnext":
+                                body += h[:-1] + [r"next_dispatch_\side"]
+                            else:
+                                body.append("b " + target)
                     elif direct:
                         body.append("b " + target)
                     else:
-                        body += ["lsr w13, w13, #6", "adr x14, Lops",
-                                 "ldrsw x15, [x14, x13, lsl #2]", "add x15, x19, x15", "br x15"]
-                    table.append(label(body))
+                        if duel:
+                            body += ["lsr w13, w13, #6", r"sub x14, \disp, #576",
+                                     "ldrsw x15, [x14, x13, lsl #2]", r"add x15, \disp, x15", "br x15"]
+                        else:
+                            body += ["lsr w13, w13, #6", "adr x14, Lops",
+                                     "ldrsw x15, [x14, x13, lsl #2]", "add x15, x19, x15", "br x15"]
+                    table.append(label(body, w))
         out = []
         for name, entries in [("Lops", handlers), ("Ldispatch", table)]:
             out.append(name + ":")
             for entry in entries:
                 out.append(f"    .long {entry} - Ldispatch")
-        for body, name in bodies.items():
+        items = list(bodies.items())
+        if cluster:
+            items.sort(key=lambda kv: weights.get(kv[0], 0), reverse=True)
+        for body, name in items:
             out.append(name + ":")
             out.extend("    " + line for line in body)
         source = "\n".join(out) + "\n"

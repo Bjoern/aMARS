@@ -8,7 +8,8 @@ import sys
 import sysconfig
 import subprocess
 
-ARM64 = sys.platform == "darwin" and platform.machine() == "arm64"
+DARWIN = sys.platform == "darwin"
+ARM64 = platform.machine().lower() in ("arm64", "aarch64")
 if ARM64:
     from arm64.generate import generate
 else:
@@ -18,7 +19,7 @@ os.chdir(Path(__file__).resolve().parent)
 src = Path("vendor/exmars")
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
-LIBRARY = "amars.dll" if WINDOWS else "libamars.dylib" if ARM64 else "libamars.so"
+LIBRARY = "amars.dll" if WINDOWS else "libamars.dylib" if DARWIN else "libamars.so"
 
 def settings(targets=False):
     parser = argparse.ArgumentParser(description="Choose the assembly fast path. CLI defaults stay unchanged.")
@@ -62,7 +63,7 @@ def build(output, main, asm, core=8000, processes=8000, *, shared=False, small=F
     if shared:
         sources.append(src/"pmars.c")
     optimization = ["-Os", "-flto", "-s"] if small else ["-O3"]
-    subprocess.run(["gcc", "-std=gnu17", *optimization, "-fomit-frame-pointer", "-I", src,
+    subprocess.run(["gcc", "-std=gnu17", *optimization, "-fomit-frame-pointer", "-fno-strict-aliasing", "-I", src,
                     f"-DDUEL_CORE={core}", f"-DDUEL_PROCS={processes}",
                     *defines, *flags,
                     main, src/"pspace.c", *sources, *libs, "-o",
@@ -71,7 +72,7 @@ def build(output, main, asm, core=8000, processes=8000, *, shared=False, small=F
 def binding(target, core, processes):
     flags = ["-shared", "-Dmain=amars_cli_main"]
     libs = []
-    if ARM64:
+    if DARWIN:
         flags = ["-dynamiclib" if target == "library" else "-bundle", "-Dmain=amars_cli_main"]
         if target == "library":
             flags.append("-Wl,-install_name,@rpath/" + LIBRARY)
@@ -89,7 +90,7 @@ def binding(target, core, processes):
         output = "Mars"+sysconfig.get_config_var("EXT_SUFFIX")
         # Apple's Command Line Tools Python reports a missing include directory.
         headers = Path(sys.base_prefix)/"Headers"
-        include = headers if ARM64 and (headers/"Python.h").exists() else sysconfig.get_path("include")
+        include = headers if DARWIN and (headers/"Python.h").exists() else sysconfig.get_path("include")
         flags.extend(["-I", include])
         if WINDOWS:
             libs.append(Path(sys.base_prefix)/"libs"/f"python{sys.version_info.major}{sys.version_info.minor}.lib")

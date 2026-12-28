@@ -9,17 +9,15 @@ macOS scheduled the thread without CPU pinning.
 
 | Hill | Rounds per pass | Original (s) | New (s) | exMARS (s) | fMARS (s) | vs original | vs exMARS | vs fMARS |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Standard | 13,688 | 4.575 | 3.734 | 5.717 | 4.907 | +22.8% | +53.4% | +30.7% |
-| Nano | 173,950 | 0.268 | 0.224 | 0.311 | 0.342 | +17.3% | +37.6% | +52.2% |
-| Tiny | 120,000 | 3.774 | 3.028 | 4.615 | 4.056 | +24.7% | +51.2% | +31.5% |
-| Eight processes | 13,688 | 0.929 | 0.741 | 0.997 | 0.899 | +25.1% | +34.3% | +21.3% |
-| P-space | 11,024 | 3.019 | 2.408 | 3.792 | — | +25.2% | +57.5% | — |
+| Standard | 13,688 | 4.791 | 3.663 | 5.983 | 5.080 | +31.4% | +63.4% | +38.5% |
+| Nano | 173,950 | 0.273 | 0.223 | 0.322 | 0.360 | +22.8% | +45.6% | +58.9% |
+| Tiny | 120,000 | 3.997 | 2.958 | 4.903 | 4.250 | +34.7% | +65.8% | +44.6% |
+| Eight processes | 13,688 | 1.003 | 0.713 | 1.058 | 0.929 | +39.8% | +47.6% | +31.3% |
+| P-space | 11,024 | 3.147 | 2.265 | 3.951 | — | +39.5% | +74.7% | — |
 
 Times are seconds per full pass, reported as medians of four
 passes with the engine order reversed on alternating passes. Throughput
-gains use the median of the four within-pass time ratios. The first
-Standard aMARS pass was slower than the second, so we repeated the full
-comparison with the same binaries and kept all four observations.
+gains use the median of the four within-pass time ratios.
 The baseline is the original Apple Silicon port rebuilt alongside the new
 engine. See the [final timings](benchmarks/data/apple-m1-final.json),
 [intermediate two-loop build](benchmarks/data/apple-m1-duel.json) and
@@ -73,6 +71,35 @@ used Windows, GCC and a different assembly implementation. Even on that
 system, fixed sizing contributed about 4.5% on Standard (4.177 s to 3.998 s).
 The difference between platforms also depends on the speed of the C
 reference. These runs cannot isolate the effect of CPU architecture.
+
+### Second-round duel optimizations
+
+A second tuning pass measured further changes directly against the
+first dual-loop engine (2 passes with reversed order per screening variant,
+4 passes for the final build; all pair scores verified against pMARS):
+
+| Variant (vs. first dual-loop engine) | Standard | Nano | Tiny | Eight processes | P-space | Geomean | Kept? |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Pinned `LdispatchA`/`B`, register `nprocs`, full-cycle counter on B, in-place head increment | +2.3% | +0.1% | +3.0% | +3.8% | +1.4% | +2.1% | Yes |
+| + Combined 32-bit `ldr w11, [x8]` fetch | +0.3% | -7.5% | +1.2% | -1.9% | +0.4% | -1.6% | No |
+| + Handler cleanups (skip `mov x9, x8` on imm-A, 32-bit `SEQ`/`SNE`, constant P-space offset) | +2.4% | -0.6% | +3.5% | +6.7% | +1.7% | +2.7% | Yes |
+| + Clustered bodies, shared `br` (`t0`, 3 sites/side) | +4.2% | +0.1% | +5.1% | +9.1% | +7.3% | +5.1% | Superseded |
+| + Clustered direct-threading, top 8 encodings (`t8`) | +4.0% | +0.8% | +6.8% | +12.4% | +10.3% | +6.8% | Superseded |
+| + Clustered direct-threading, top 64 encodings (`t64`) | -0.3% | -1.1% | +3.4% | +5.8% | +3.0% | +2.1% | No |
+| + Clustered direct-threading, top 128 encodings (`t128`) | -1.1% | -1.1% | +2.0% | +0.5% | +1.2% | +0.3% | No |
+| + 16-bit unsigned `ldrh` dispatch tables (`t8_u16`, 37 KB vs 74 KB) | -1.6% | +0.9% | +3.7% | +11.4% | +4.6% | +3.7% | No |
+| + Branchless non-threaded `DJN`/`JMZ`/`JMN` merged into `Lenqueue` | +5.8% | +2.6% | +8.4% | +5.0% | +6.3% | +5.6% | No |
+| **Final (4 passes)**: `t10` clustered direct-threading + faster `decrement` + early-fetch scheduling | **+6.7%** | **+2.5%** | **+7.0%** | **+14.1%** | **+10.5%** | **+8.1%** | **Yes** |
+
+Key takeaways on Apple M1 (Firestorm):
+
+- **Reclaiming three callee-saved registers** (`warTab[0]` is always `x2 - 48`, `earlyExit` stays on the stack, and the rare queue-wrap blocker pointer spills to a local 16-byte frame slot) frees registers to pin both `LdispatchA` and `LdispatchB` permanently (eliminating `adr` on every turn) and keep both players' `nprocs` in `w24`/`w25` (eliminating memory traffic on `SPL`/`DAT`). Counting full cycles on Player B only removes `subs`/`b.ne` from half of all turns.
+- **Selective direct-threading + hot-body clustering** hits a clear sweet spot around the top 8–10 encodings (~62% of dynamic ops). Extending private `br x15` sites to 64 or 128 encodings degraded Standard and Nano due to indirect branch predictor contention.
+- **Early-fetch scheduling** provided the second major jump: hoisting the opponent's `ldrh [x23, #4]`/`#2` and `ldrsw` dispatch lookup ahead of `step_pc`, queue tail updates, and cycle/wrap bookkeeping hides most of the 8-cycle dependent dispatch chain.
+- **What did not work**:
+  - A combined 32-bit `ldr w11, [x8]` instruction fetch caused store-to-load forwarding stalls whenever a 16-bit `strh` modified an adjacent/overlapping field of a 6-byte cell (worst on Nano at -7.5%).
+  - Unsigned 16-bit `ldrh` dispatch tables halved table footprint (74 KB to 37 KB) but cost 2.5–5.4% because `add x15, disp, x15, lsl #2` adds a cycle on the dispatch critical path.
+  - Folding non-threaded `DJN`/`JMZ`/`JMN` into a single branchless `Lenqueue` merged taken (`Ljump`) and fallthrough (`Lnext`) branch histories, costing ~7% on Eight processes and ~4% on P-space.
 
 ## Native fMARS
 

@@ -7,12 +7,16 @@ for hardware, timings and comparisons with other simulators.
 ## Apple Silicon
 
 The [M1 experiment log](APPLE.md#optimization-experiments)
-compares eight ARM64 variants with the original port on five hills.
-Giving each warrior its own loop produced the largest gain. Reading the
-opponent’s queued address early and using `madd` for six-byte cell addresses
-brought the final throughput gain to 17–25%. Compile-time hill sizes gave
-no consistent advantage, so the production loop keeps runtime sizing.
-The log includes the [native fMARS build fixes](APPLE.md#native-fmars)
+compares two rounds of ARM64 optimizations against the original port on
+five hills. Giving each warrior its own loop, reading the opponent’s queued
+address early and using `madd` for six-byte cell addresses gave an initial
+17–25% gain. Pinning both dispatch tables and process counts in registers,
+counting full cycles on Player B only, selectively direct-threading the top
+10 frequency-clustered encodings, and hoisting the opponent's instruction
+fetch and dispatch lookup over queue bookkeeping added another 8% geomean,
+bringing total gains over the original ARM64 port to 23–40%. Compile-time
+hill sizes gave no consistent advantage, so the production loop keeps
+runtime sizing. The log includes the [native fMARS build fixes](APPLE.md#native-fmars)
 and [reproduction commands](APPLE.md#reproduce).
 
 ## x86-64 instruction dispatch and branch prediction

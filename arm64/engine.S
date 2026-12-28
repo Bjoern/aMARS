@@ -4,11 +4,11 @@
    pointer-sized. x8 = PC, x9/x10 = A/B pointers, w11/w12 = cached fields,
    w13 = instruction, x14..17 = scratch. See arm64/generate.py. */
 #ifdef SOLO
-#define ENTRY _arm_solo
+#define ENTRY arm_solo
 #elif defined(DUEL)
-#define ENTRY _arm_duel
+#define ENTRY arm_duel
 #else
-#define ENTRY _arm_round
+#define ENTRY arm_round
 #endif
 #include "frame.h"
     adr x19, Ldispatch
@@ -220,3 +220,4 @@ Lsave:
 #include "round.inc"
 #endif
     .cfi_endproc
+    END_SYM(ENTRY)
