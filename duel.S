@@ -82,8 +82,14 @@
 .text
 #endif
 #endif
-/* After eight pushes, the stack arguments start at rsp+104.
+/* Local stack slots sit in the caller's shadow/home space (rsp+72..96);
+   stack arguments start at rsp+104 after the eight callee-saved pushes.
    The caller supplies sizes per round. No writable global settings. */
+.equ war_tab,72
+.equ nprocs0,80
+.equ nprocs1,84
+.equ early_flag,88
+.equ last_blocker,96
 .equ spaces,104
 .equ cells,112
 .equ limit,120
@@ -134,7 +140,7 @@
 .endm
 
 /* Slot zero is private even when warriors share the same PIN. */
-.macro pspace n,op,dest
+.macro pspace n,op,dest,breg=r11w
     mov rcx,[rsp+spaces]
 #ifdef MULTI
     mov eax,[r14+40]
@@ -145,7 +151,7 @@
     .ifc \op,ldp
         movzx eax,r10w
     .else
-        movzx eax,r11w
+        movzx eax,\breg
     .endif
     xor edx,edx
     div dword ptr [rsp+slots]
@@ -180,18 +186,18 @@ func_begin duel
     mov r14,r8
     jmp turn
 #else
-    mov dword ptr [rsp+88],0
+    mov dword ptr [rsp+early_flag],0
     test ebp,ebp
     jns 1f
     neg ebp
 #if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS) || 2 * DUEL_PROCS >= DUEL_CORE
     /* First try the last cell, usually outside the loaded warriors. */
     lea rax,[r12-8]
-    mov [rsp+96],rax
+    mov [rsp+last_blocker],rax
 #endif
-    mov dword ptr [rsp+88],1
+    mov dword ptr [rsp+early_flag],1
 1:
-    mov [rsp+72],r8
+    mov [rsp+war_tab],r8
     mov r14,[r8+56]
     mov r15,[r8+48]
     mov rdi,[r8+8]
@@ -199,8 +205,8 @@ func_begin duel
     .irp reg,r14,r15,rdi,rsi
         sub \reg,r13
     .endr
-    mov dword ptr [rsp+80],1
-    mov dword ptr [rsp+84],1
+    mov dword ptr [rsp+nprocs0],1
+    mov dword ptr [rsp+nprocs1],1
     jmp begin
 #endif
 
@@ -211,7 +217,7 @@ func_begin duel
    the scan unless its interval scales with the size of the core. */
 .macro check_survival head
 #if defined(VARIABLE_CORE) || defined(VARIABLE_PROCS) || 2 * DUEL_PROCS >= DUEL_CORE
-    cmp dword ptr [rsp+88],0
+    cmp dword ptr [rsp+early_flag],0
     je .Lcontinue\@
     /* Recheck the last DAT, DIV or MOD. MOV.I may have replaced it,
        so only a fresh full scan can prove a tie. */
@@ -222,7 +228,7 @@ func_begin duel
     cmp [rsp+limit],r10d
     jb .Lcontinue\@
 #endif
-    mov r8,[rsp+96]
+    mov r8,[rsp+last_blocker]
     movzx r10d,word ptr [r8+4]
     sub r10d,512
     cmp r10d,13*512
@@ -246,7 +252,7 @@ func_begin duel
     sub \head,8
     jmp tie
 .Lremember\@:
-    mov [rsp+96],r8
+    mov [rsp+last_blocker],r8
 .Lcontinue\@:
 #endif
 .endm
@@ -435,21 +441,8 @@ ready\id:
     jmp rdx
 .endm
 
-/* Replicate dispatch after common instructions. Wrapping is rare, so
-   place the correction in subsection 1, inside duel's unwind range. */
-.macro postincrement
-    add word ptr [rdx],1
-    check_increment
-    je .Lreset\@
-.Lafter\@:
-    cold
-.Lreset\@:
-    mov word ptr [rdx],0
-    jmp .Lafter\@
-    .text 0
-.endm
-
-/* Commit a precomputed incremented value in eax to [rdx]. */
+/* Commit a precomputed incremented value in eax to [rdx]. Wrapping is rare,
+   so place the correction in subsection 1, inside duel's unwind range. */
 .macro postinc_reg
 #ifdef VARIABLE_CORE
     cmp eax,[rsp+cells]
@@ -543,12 +536,12 @@ ready\id:
     jb 4f
 #ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
-    cmp [rsp+80+4*\n],ecx
+    cmp [rsp+nprocs0+4*\n],ecx
 #else
-    cmp dword ptr [rsp+80+4*\n],DUEL_PROCS
+    cmp dword ptr [rsp+nprocs0+4*\n],DUEL_PROCS
 #endif
     jae 5f
-    inc dword ptr [rsp+80+4*\n]
+    inc dword ptr [rsp+nprocs0+4*\n]
     mov [r13+\tail],rbx
     advance \tail
     mov [r13+\tail],r8
@@ -611,12 +604,12 @@ split\n:
     advance \tail
 #ifdef VARIABLE_PROCS
     mov ecx,[rsp+limit]
-    cmp [rsp+80+4*\n],ecx
+    cmp [rsp+nprocs0+4*\n],ecx
 #else
-    cmp dword ptr [rsp+80+4*\n],DUEL_PROCS
+    cmp dword ptr [rsp+nprocs0+4*\n],DUEL_PROCS
 #endif
     jae 2f
-    inc dword ptr [rsp+80+4*\n]
+    inc dword ptr [rsp+nprocs0+4*\n]
     mov [r13+\tail],r8
     advance \tail
 2:
@@ -628,18 +621,18 @@ split\n:
     cmp ebp,DUEL_PROCS
 #endif
     jae done\n
-    cmp ebp,[rsp+80]
+    cmp ebp,[rsp+nprocs0]
     jae done\n
-    cmp ebp,[rsp+84]
+    cmp ebp,[rsp+nprocs1]
     jae done\n
-    cmp dword ptr [rsp+88],0
+    cmp dword ptr [rsp+early_flag],0
     jne tie
     jmp done\n
 jump\n:
     mov rbx,r8
     jmp enqueue\n
 die\n:
-    dec dword ptr [rsp+80+4*\n]
+    dec dword ptr [rsp+nprocs0+4*\n]
     jnz done\n
 lost\n:
     mov eax,\n
@@ -684,14 +677,14 @@ finish:
     .irp reg,r14,r15,rdi,rsi
         add \reg,r13
     .endr
-    mov rcx,[rsp+72]
+    mov rcx,[rsp+war_tab]
     mov [rcx+56],r14
     mov [rcx+48],r15
     mov [rcx+8],rdi
     mov [rcx],rsi
-    mov edx,[rsp+80]
+    mov edx,[rsp+nprocs0]
     mov [rcx+64],edx
-    mov edx,[rsp+84]
+    mov edx,[rsp+nprocs1]
     mov [rcx+16],edx
 #endif
 #endif

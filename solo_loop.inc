@@ -1,5 +1,16 @@
 /* r14d counts writes including repeat accesses. r15 biases a core
    pointer to its corresponding trace record. */
+.macro postincrement
+    add word ptr [rdx],1
+    check_increment
+    je .Lreset\@
+.Lafter\@:
+    cold
+.Lreset\@:
+    mov word ptr [rdx],0
+    jmp .Lafter\@
+    .text 0
+.endm
 .macro mark_read ptr
     or byte ptr [r15+\ptr+1],1
 .endm
@@ -49,11 +60,11 @@ split0:
     jb 1f
     wrap_ip
 1:
-    mov eax,[rsp+84]
+    mov eax,[rsp+solo_nprocs]
     cmp eax,[rsp+limit]
     jae enqueue
     inc eax
-    mov [rsp+84],eax
+    mov [rsp+solo_nprocs],eax
     mov rcx,[rsp+trace_ptr]
     inc dword ptr [rcx+16]
     cmp eax,[rcx+12]
@@ -71,7 +82,7 @@ enqueue:
     jnz turn
     jmp complete
 die0:
-    dec dword ptr [rsp+84]
+    dec dword ptr [rsp+solo_nprocs]
     jnz 1f
     dec ebp
     jmp complete
@@ -84,16 +95,16 @@ die0:
     handlers 0
 
 complete:
-    mov rcx,[rsp+72]
+    mov rcx,[rsp+war_tab]
     mov [rcx],rsi
     mov [rcx+8],rdi
-    mov eax,[rsp+84]
+    mov eax,[rsp+solo_nprocs]
     mov [rcx+16],eax
     mov r8,[rsp+trace_ptr]
     mov [r8+8],eax
     test eax,eax
     setnz byte ptr [r8+4]
-    mov eax,[rsp+80]
+    mov eax,[rsp+solo_cycles]
     sub eax,ebp
     mov [r8],eax
     mov [r8+40],r14d

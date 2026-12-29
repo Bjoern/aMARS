@@ -209,9 +209,10 @@ def emit_fast(hot, labels, filename, table):
         single_djn = name == "djn" and len(fields[mod]) == 2 and ((i>>3)&7) not in (4,7)
         for a,mode in [(True,i&7),(False,(i>>3)&7)]:
             ptr = "r8" if a else "r9"
-            val = "r10d" if (a or name in unused_a) else "r11d"
+            # Preserve the turn-ahead handler in r11: r8 is dead once A is loaded.
+            val = "r10d" if (a or name in unused_a) else "r8d"
             need_ptr = name not in ("dat", "nop") if a else name not in simple
-            unused = unused_a if a else ("mov",)
+            unused = unused_a if a else ("mov", "ldp")
             need_value = name not in simple and name not in unused and not single_djn
             if not need_ptr and mode not in (3,4,6,7):
                 continue
@@ -237,9 +238,10 @@ def emit_fast(hot, labels, filename, table):
                     out.append("lea eax,[rcx+1]")
                 out.append(f"address {ptr},{ptr}")
             if need_value:
-                # MOV.I copies the whole cell as it was before B side effects.
-                whole = a and name == "mov" and mod == 6
-                out.append(f"mov {'r10' if whole else val},[{ptr}]")
+                # MOV.I copies the whole cell; SEQ.I/SNE.I compare all 48 low bits.
+                whole = (a and name == "mov" and mod == 6) or (name in ("seq", "sne") and mod == 6)
+                reg = ("r10" if a else "r8") if whole else val
+                out.append(f"mov {reg},[{ptr}]")
             if post:
                 if need_ptr:
                     out.append("postinc_reg")
@@ -248,10 +250,17 @@ def emit_fast(hot, labels, filename, table):
         if name == "spl":
             out.append("fast_split"+args)
         elif name == "dat":
-            out.extend([r"dec dword ptr [rsp+80+4*\n]", r"jz lost\n",
+            out.extend([r"dec dword ptr [rsp+nprocs0+4*\n]", r"jz lost\n",
                         r"dispatch \n,\other,\otherhead"])
         elif name == "mov" and mod == 6:
             out.append("fast_copy"+args)
+        elif name in ("seq", "sne") and mod == 6:
+            # Compare a, b and in (low 48 bits), ignoring the handler number.
+            out.extend(["xor r10,r8", "shl r10,16"])
+            if name == "seq":
+                out.extend([r"jne next\n", "finish_skip"+args+",1"])
+            else:
+                out.extend([r"jne skip\n", "finish_next"+args+",1"])
         elif single_djn:
             out.extend([f"djn_field {2*(fields[mod][1]=='b')}",r"jz next\n",
                         "mov rbx,r8","queue_dispatch"+args+",1"])
@@ -269,10 +278,12 @@ def emit_fast(hot, labels, filename, table):
         else:
             target = simple[name] if name in simple else handler(name, mod)
             body = inline(target, args)
-            # r11 holds the next handler unless operand B replaced it.
-            if name in simple or name in unused_a:
-                body = [s.replace("r11", "r10") for s in body]
-                body[-1] += ",1"
+            # Every hot handler keeps r11 intact for the following turn.
+            breg = "r10" if (name in simple or name in unused_a) else "r8"
+            body = [s.replace("r11", breg) for s in body]
+            if name == "stp":
+                body = [s + ",r8w" if s.startswith("pspace ") else s for s in body]
+            body[-1] += ",1"
             out.extend(body)
     out.append(".endm")
     Path(filename).write_text("\n".join(out)+"\n")

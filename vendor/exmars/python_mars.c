@@ -136,7 +136,7 @@ Mars_init(MarsObject *self, PyObject *args, PyObject *kwds)
         }
     }
     if (!sim_alloc_bufs(self->mars)) {
-        free(self->mars);
+        sim_free_bufs(self->mars);
         self->mars = NULL;
         PyErr_SetString(PyExc_MemoryError, "sim_alloc_bufs failed");
         return -1;
