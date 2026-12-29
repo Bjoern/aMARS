@@ -30,6 +30,7 @@
 #else
 #define WASM_BLOCKER(in) ((in) < 512)
 #endif
+_Alignas(4096) insn_t wasm_core[65536];
 #endif
 
 /* Should we strip flags from instructions when loading?  By default,
@@ -127,7 +128,11 @@ void sim_free_bufs(void* m)
     for (i=0; mars->warriors && i<mars->nWarriors; ++i) {
         free(mars->warriors[i].code);
     }
+#ifdef AMARS_WASM
+    if (mars->coreMem != wasm_core) free(mars->coreMem);
+#else
     free(mars->coreMem);
+#endif
     free(mars->deaths);
     free(mars->positions);
     free(mars->pspaces);
@@ -193,6 +198,8 @@ int sim_alloc_bufs(mars_t* mars) {
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * (mars->coresize + 1));
     if (mars->coreMem)
         mars->coreMem[mars->coresize] = (insn_t){ .handler = sim_handler(SIM_ENCODINGS) };
+#elif defined(AMARS_WASM) && !defined(AMARS_COMPACT)
+    mars->coreMem = wasm_core;
 #else
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
 #endif
@@ -269,9 +276,8 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
     u32_t coresize = mars->coresize;
     insn_t* coreMem = mars->coreMem;
     
+    k = pos % coresize;
     for (i=0; i<len; i++) {
-        k = (pos+i) % coresize;
-
 #if SIM_STRIP_FLAGS
         in = code[i].in & iMASK;
 #else
@@ -284,9 +290,6 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
         mars->wasmOps |= 1u << op;
 #ifndef AMARS_COMPACT
         coreMem[k].handler = wasm_handler(in);
-#ifdef AMARS_BLOCKERS
-        coreMem[k].handler |= !WASM_BLOCKER(in) << 8;
-#endif
 #endif
 #endif
         coreMem[k].in = in;
@@ -295,9 +298,40 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
 #endif
         coreMem[k].a = code[i].a;
         coreMem[k].b = code[i].b;
+        if (++k == coresize) k = 0;
     }
     return 0;
 }
+
+#ifdef AMARS_WASM
+void
+sim_prepare_wasm_warrior(insn_t *code, u32_t len, u32_t *ops, u32_t *non_dat)
+{
+    u32_t mask = 0, nd = 0;
+    for (u32_t i = 0; i < len; ++i) {
+        u16_t in = SIM_STRIP_FLAGS ? (u16_t)(code[i].in & iMASK) : code[i].in;
+        code[i].in = in;
+#ifndef AMARS_COMPACT
+        code[i].handler = (u16_t)wasm_handler(in);
+#endif
+        mask |= 1u << (in >> opPOS);
+        nd += !WASM_BLOCKER(in);
+    }
+    *ops = mask;
+    *non_dat = nd;
+}
+
+void
+sim_load_prepared_warrior(mars_t *mars, unsigned int pos, const insn_t *code, unsigned int len)
+{
+    u32_t coresize = mars->coresize;
+    u32_t start = pos % coresize;
+    u32_t first = len <= coresize - start ? len : coresize - start;
+    memcpy(mars->coreMem + start, code, first * sizeof(insn_t));
+    if (first < len)
+        memcpy(mars->coreMem, code + first, (len - first) * sizeof(insn_t));
+}
+#endif
 
 
 
@@ -785,7 +819,15 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     }
 
     sim_clear_core(mars);
+#ifdef AMARS_WASM
+    if (w->wasm_prepared && w->len <= coresize) {
+        sim_load_prepared_warrior(mars, 0, w->code, w->len);
+    } else {
+        sim_load_warrior(mars, 0, w->code, w->len);
+    }
+#else
     sim_load_warrior(mars, 0, w->code, w->len);
+#endif
     pspace_privatise(mars->pspacesOrigin[0]);
     pspace_clear(mars->pspacesOrigin[0]);
     pspace_set(mars->pspacesOrigin[0], 0, (field_t)(coresize - 1));
@@ -827,6 +869,49 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
 #if !defined(AMARS_ASSEMBLY) || defined(AMARS_ARM64)
 #ifdef AMARS_SIMD
     aggregate_simd(flags, coresize, w->len, out);
+#elif defined(AMARS_WASM)
+    {
+        u32_t length = w->len;
+        u32_t j = 0;
+        for (u32_t bin = 1; bin <= 64; ++bin) {
+            u32_t end = (coresize * bin + 63u) >> 6;
+            u32_t ex = 0, rd = 0, wr = 0, inc = 0, ext = 0;
+            for (; j + 8 <= end; j += 8) {
+                uint64_t v;
+                memcpy(&v, flags + j, 8);
+                if (!v) continue;
+                uint64_t wbits = v & 0x0404040404040404ULL;
+                u32_t wcnt = (u32_t)__builtin_popcountll(wbits);
+                ex  += (u32_t)__builtin_popcountll(v & 0x0101010101010101ULL);
+                rd  += (u32_t)__builtin_popcountll(v & 0x0202020202020202ULL);
+                wr  += wcnt;
+                inc += (u32_t)__builtin_popcountll(v & 0x0808080808080808ULL);
+                if (j >= length) {
+                    ext += wcnt;
+                } else if (j + 8 > length) {
+                    ext += (u32_t)__builtin_popcountll(wbits >> ((length - j) * 8u));
+                }
+            }
+            for (; j < end; ++j) {
+                unsigned f = flags[j];
+                if (!f) continue;
+                ex += f & 1u;
+                rd += (f >> 1) & 1u;
+                wr += (f >> 2) & 1u;
+                inc += (f >> 3) & 1u;
+                if (j >= length) ext += (f >> 2) & 1u;
+            }
+            out->unique_exec += ex;
+            out->unique_reads += rd;
+            out->unique_writes += wr;
+            out->unique_incdec += inc;
+            out->external_writes += ext;
+            out->exec_span += (ex != 0);
+            out->read_span += (rd != 0);
+            out->write_span += (wr != 0);
+            out->active_span += ((ex | rd | wr) != 0);
+        }
+    }
 #else
     for (i = 0; i < coresize; ++i) {
         unsigned char f = flags[i * TRACE_STRIDE];

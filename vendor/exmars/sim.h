@@ -29,6 +29,11 @@ void sim_reset_pspaces(mars_t* mars);
 
 int sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t* const code, unsigned int len);
 
+#ifdef AMARS_WASM
+void sim_prepare_wasm_warrior(insn_t *code, u32_t len, u32_t *ops, u32_t *non_dat);
+void sim_load_prepared_warrior(mars_t *mars, unsigned int pos, const insn_t *code, unsigned int len);
+#endif
+
 
 /* int sim(mars_t* mars, field_t w1_start, field_t w2_start,
    unsigned int cycles, void **ptr_result );

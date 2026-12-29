@@ -78,7 +78,11 @@ typedef struct pspace_st {
 
 /* Instructions in core: */
 typedef struct insn_st {
-    field_t a, b;               /* a-value, b-value */
+#if defined(AMARS_WASM) && !defined(AMARS_COMPACT)
+    _Alignas(8)
+#endif
+    field_t a;                  /* a-value */
+    field_t b;                  /* b-value */
     u16_t in;                   /* flags, opcode, modifier, a- and b-modes */
 #ifdef AMARS_ARM64
     u16_t handler;              /* duel handler offset, see arm64/duel.S */
@@ -95,6 +99,10 @@ typedef struct warrior_st {
 
     int have_pin; /* does warrior have pin? */
     u32_t pin; /* pin of warrior or garbage. */
+#ifdef AMARS_WASM
+    u32_t wasm_ops, wasm_non_dat;
+    u8_t wasm_prepared;
+#endif
 
     /* info fields -- these aren't automatically set or used */
     char *name;

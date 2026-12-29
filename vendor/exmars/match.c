@@ -306,6 +306,19 @@ int mars_match(mars_t *mars)
     unsigned limit = 1; /* DAT */
     for (unsigned w = 0; w < mars->nWarriors; ++w)
         limit = sim_opcode_limit(limit, mars->warriors[w].code, mars->warriors[w].len, mars->coresize);
+#elif defined(AMARS_WASM)
+    u32_t match_ops = 0, match_non_dat = 0;
+    for (unsigned w = 0; w < mars->nWarriors; ++w) {
+        if (mars->warriors[w].wasm_prepared) {
+            match_ops |= mars->warriors[w].wasm_ops;
+            match_non_dat += mars->warriors[w].wasm_non_dat;
+        } else {
+            u32_t wops = 0, wnd = 0;
+            sim_prepare_wasm_warrior(mars->warriors[w].code, mars->warriors[w].len, &wops, &wnd);
+            match_ops |= wops;
+            match_non_dat += wnd;
+        }
+    }
 #endif
     for (i = 0; i < mars->rounds; ++i) {
         unsigned int starter = i;
@@ -329,7 +342,15 @@ int mars_match(mars_t *mars)
         } else {
             seed = compute_positions(seed, mars);
         }
+#ifdef AMARS_WASM
+        /* sanity_error guarantees non-overlapping placements on freshly cleared core. */
+        for (unsigned w = 0; w < mars->nWarriors; ++w)
+            sim_load_prepared_warrior(mars, mars->positions[w], mars->warriors[w].code, mars->warriors[w].len);
+        mars->wasmOps = match_ops;
+        mars->wasmDat = mars->coresize - match_non_dat;
+#else
         load_warriors(mars);
+#endif
         set_starting_order(starter, mars);
 
 #ifdef AMARS_PREPARED

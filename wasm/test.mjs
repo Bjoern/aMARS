@@ -140,6 +140,16 @@ for (
   }
   sim.dispose();
 }
+// nWarriors == coreSize: round 1 leaves lastresult == coreSize, which must wrap
+// mod coreSize before round 2 LDP reads it into a cell field.
+{
+  const tiny4 = { coreSize: 4, cycles: 20, processes: 4, maxLength: 1, minDistance: 1 };
+  const sim = await createFighter(tiny4, { binary });
+  const ldp = sim.load(await assemble(";redcode-94\n;assert 1\nldp.ab #0, >0\nend\n", tiny4, { rounds: 3 }));
+  const { results } = sim.fightMany([ldp, ldp, ldp, ldp], { rounds: 3, position: 1 });
+  assert.deepEqual(results, [[0, 0, 0, 0, 3], [0, 0, 0, 0, 3], [0, 0, 0, 0, 3], [0, 0, 0, 0, 3]]);
+  sim.dispose();
+}
 // Optional fixed build, e.g. test.mjs wasm/amars-c800-p8.wasm 800 8.
 if (argv[2]) {
   const core = Number(argv[3]), processes = Number(argv[4]);

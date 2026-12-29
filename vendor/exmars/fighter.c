@@ -29,11 +29,15 @@ enum {
 };
 
 typedef struct {
-    int32_t *insns;      /* count * 6 ints, as loaded (values reduced mod coresize) */
+    insn_t *code;        /* pre-packed instructions (values reduced mod coresize) */
     int count;
     int start;
     int have_pin;
     u32_t pin;
+#ifdef AMARS_WASM
+    u32_t ops;
+    u32_t non_dat;
+#endif
 } slot_t;
 
 typedef struct {
@@ -61,7 +65,7 @@ static int fail(amars_context *ctx, int code, const char *msg)
 static void free_slots(amars_context *ctx)
 {
     int i;
-    for (i = 0; i < ctx->slot_cap; i++) free(ctx->slots[i].insns);
+    for (i = 0; i < ctx->slot_cap; i++) free(ctx->slots[i].code);
     free(ctx->slots);
     ctx->slots = NULL;
     ctx->slot_cap = 0;
@@ -153,7 +157,7 @@ int amars_load(amars_context *ctx, const int32_t *insns, int count, int start, i
 {
     if (!ctx) return EX_E_STATE;
     int i, h;
-    int32_t *copy;
+    insn_t *copy;
 
     ctx->err[0] = '\0';
     if (!ctx->configured) return fail(ctx, EX_E_STATE, "not configured");
@@ -169,7 +173,7 @@ int amars_load(amars_context *ctx, const int32_t *insns, int count, int start, i
             return fail(ctx, EX_E_ARG, "addressing mode out of range");
     }
 
-    for (h = ctx->free_hint; h < ctx->slot_cap && ctx->slots[h].insns; h++)
+    for (h = ctx->free_hint; h < ctx->slot_cap && ctx->slots[h].code; h++)
         ;
     if (h == ctx->slot_cap) {
         int cap = ctx->slot_cap ? ctx->slot_cap * 2 : 64;
@@ -182,21 +186,23 @@ int amars_load(amars_context *ctx, const int32_t *insns, int count, int start, i
         ctx->slots = grown;
         ctx->slot_cap = cap;
     }
-    copy = (int32_t *)malloc(sizeof(int32_t) * 6 * count);
+    copy = (insn_t *)calloc((size_t)count, sizeof(insn_t));
     if (!copy) return fail(ctx, EX_E_MEMORY, "failed to allocate warrior");
     for (i = 0; i < count; i++) {
         const int32_t *t = insns + 6 * i;
-        int32_t *c = copy + 6 * i;
-        c[0] = t[0]; c[1] = t[1]; c[2] = t[2];
-        c[3] = MODS(t[3], ctx->hill.coreSize);
-        c[4] = t[4];
-        c[5] = MODS(t[5], ctx->hill.coreSize);
+        int flags = i == start ? fl_START : 0;
+        copy[i].a = (field_t)MODS(t[3], ctx->hill.coreSize);
+        copy[i].b = (field_t)MODS(t[5], ctx->hill.coreSize);
+        copy[i].in = (u16_t)((flags << flPOS) | OP(t[0], t[1], t[2], t[4]));
     }
-    ctx->slots[h].insns = copy;
+    ctx->slots[h].code = copy;
     ctx->slots[h].count = count;
     ctx->slots[h].start = start;
     ctx->slots[h].have_pin = hasPin ? 1 : 0;
     ctx->slots[h].pin = (u32_t)pin;
+#ifdef AMARS_WASM
+    sim_prepare_wasm_warrior(copy, (u32_t)count, &ctx->slots[h].ops, &ctx->slots[h].non_dat);
+#endif
     ctx->free_hint = h + 1;
     return h;
 }
@@ -205,9 +211,9 @@ int amars_unload(amars_context *ctx, int handle)
 {
     if (!ctx) return EX_E_STATE;
     ctx->err[0] = '\0';
-    if (handle < 0 || handle >= ctx->slot_cap || !ctx->slots[handle].insns)
+    if (handle < 0 || handle >= ctx->slot_cap || !ctx->slots[handle].code)
         return fail(ctx, EX_E_HANDLE, "unknown handle");
-    free(ctx->slots[handle].insns);
+    free(ctx->slots[handle].code);
     memset(&ctx->slots[handle], 0, sizeof(slot_t));
     if (handle < ctx->free_hint) ctx->free_hint = handle;
     return EX_OK;
@@ -216,19 +222,16 @@ int amars_unload(amars_context *ctx, int handle)
 static void copy_in(mars_t *m, int index, const slot_t *s)
 {
     warrior_t *w = &m->warriors[index];
-    insn_t *in = w->code;
-    int j;
     w->start = (u32_t)s->start;
     w->len = (u32_t)s->count;
     w->have_pin = s->have_pin;
     w->pin = s->pin;
-    for (j = 0; j < s->count; j++, in++) {
-        const int32_t *t = s->insns + 6 * j;
-        int flags = j == s->start ? fl_START : 0;
-        in->a = (field_t)t[3];
-        in->b = (field_t)t[5];
-        in->in = (flags << flPOS) | OP(t[0], t[1], t[2], t[4]);
-    }
+#ifdef AMARS_WASM
+    w->wasm_ops = s->ops;
+    w->wasm_non_dat = s->non_dat;
+    w->wasm_prepared = 1;
+#endif
+    memcpy(w->code, s->code, sizeof(insn_t) * s->count);
 }
 
 /* One match of n = len(handles) warriors (match.c, as python_mars.c
@@ -256,7 +259,7 @@ static int match(amars_context *ctx, int n, const int *handles, u32_t rounds, in
 
 static int check_handle(amars_context *ctx, int h)
 {
-    return h >= 0 && h < ctx->slot_cap && ctx->slots[h].insns;
+    return h >= 0 && h < ctx->slot_cap && ctx->slots[h].code != NULL;
 }
 
 static int check_pair(amars_context *ctx, int a, int b, int32_t *out)
