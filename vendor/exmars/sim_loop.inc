@@ -89,7 +89,11 @@ SIM_FUNCTION(mars_t* mars, const field_t * const war_pos_tab, u32_t* death_tab )
 #else
     u32_t nwar = mars->nWarriors;
 #endif
+#if defined(AMARS_PAD_RING) && !SIM_TRACE
+    insn_t** const queue_end = mars->queueMem + mars->queueSlots;
+#else
     insn_t** const queue_end = mars->queueMem + nwar * EXMARS_PROCESSES(mars) + 1;
+#endif
     w_t* w;         /* current warrior */
     const unsigned int coresize = EXMARS_CORE(mars);
     const unsigned int coresize1 = coresize-1; /* size of core, size of core - 1 */
@@ -105,7 +109,11 @@ SIM_FUNCTION(mars_t* mars, const field_t * const war_pos_tab, u32_t* death_tab )
     int stp_present = -1;
 #endif
     u32_t max_alive_proc = nwar * mars->processes; 
+#if defined(AMARS_PAD_RING) && !SIM_TRACE
+    insn_t **pofs = mars->queueMem + nwar * processes;
+#else
     insn_t **pofs = queue_end-1;
+#endif
     u32_t pspaceSize = mars->pspaceSize;
     pspace_t** pspacesOrigin = mars->pspacesOrigin;
 

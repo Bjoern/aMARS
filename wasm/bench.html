@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aMARS · Browser benchmark</title>
+<style>
+body{max-width:56rem;margin:6vh auto;padding:0 2rem;font:16px/1.6 system-ui;color:#172734;background:#f6faf8}
+h1{letter-spacing:-.04em}pre{white-space:pre-wrap;font:15px/1.65 monospace}
+#log{padding:1.4rem;background:white;border-left:4px solid #168170}
+</style>
+<h1>aMARS vs exMARS · WebAssembly</h1>
+<p>Standard hill · alternating passes · seed 1234</p>
+<pre id="browser"></pre>
+<pre id="log">Warming up engines…&#10;</pre>
+<script type="module">
+const output=document.querySelector("#log");
+document.querySelector("#browser").textContent=navigator.userAgent;
+const worker=new Worker("./worker.mjs"+location.search,{type:"module"});
+worker.onmessage=e=>output.textContent+=e.data+"\n";
+worker.onerror=e=>output.textContent+="Worker error: "+e.message;
+</script>

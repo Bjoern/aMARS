@@ -15,6 +15,9 @@ static uint32_t rnd(unsigned n) {
 }
 
 static uint64_t hash=14695981039346656037ULL;
+#ifdef WASM_CHECK
+static uint64_t *results;
+#endif
 static void digest(unsigned x) { hash=(hash^x)*1099511628211ULL; }
 
 static void check(unsigned size,unsigned procs,unsigned count) {
@@ -73,17 +76,31 @@ static void check(unsigned size,unsigned procs,unsigned count) {
             if(q!=one->tail) exit(4);
             for(unsigned i=0;i<m->pspaceSize;i++) digest(pspace_get(m->pspacesOrigin[0],i));
         }
+#ifdef WASM_CHECK
+        *results++ = hash;
+#else
         printf("%u %u %u %016llx\n",size,procs,k,(unsigned long long)hash);
+#endif
     }
     sim_free_bufs(m);
 }
 
+#ifdef WASM_CHECK
+const uint64_t *trace_check(void) {
+    static uint64_t output[8068+100+4+3*8064+3*40];
+    results = output;
+#else
 int main(void) {
+#endif
     check(1,1,8068);
     check(13,1,100);
     check(97,7,4+3*8064);
     check(8000,8000,40);
     check(8193,8,40);
     check(65535,65535,40);
+#ifdef WASM_CHECK
+    return output;
+#else
     puts("Solo trace checks passed");
+#endif
 }

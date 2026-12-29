@@ -20,6 +20,17 @@
 #include "exhaust.h"
 #include "sim.h"
 #include "insn.h"
+#ifdef AMARS_WASM
+#include "wasm_handlers.h"
+#ifdef AMARS_SIMD
+#include "simd.h"
+#endif
+#ifdef AMARS_BLOCKERS
+#define WASM_BLOCKER(in) ((180225u >> ((in) >> opPOS)) & 1u)
+#else
+#define WASM_BLOCKER(in) ((in) < 512)
+#endif
+#endif
 
 /* Should we strip flags from instructions when loading?  By default,
    yes.  If so, then the simulator won't bother masking them off.  */
@@ -56,7 +67,15 @@ static int sim_proper(mars_t* mars, const field_t * const war_pos_tab, u32_t *de
 void
 sim_clear_core(mars_t* mars)
 {
+#ifdef AMARS_SIMD
+    clear_simd(mars->coreMem, mars->coresize);
+#else
     memset(mars->coreMem, 0, mars->coresize*sizeof(insn_t));
+#endif
+#ifdef AMARS_WASM
+    mars->wasmDat = mars->coresize;
+    mars->wasmOps = 0;
+#endif
 }
 
 /* NAME
@@ -178,6 +197,9 @@ int sim_alloc_bufs(mars_t* mars) {
     mars->coreMem = (insn_t*)malloc(sizeof(insn_t) * mars->coresize);
 #endif
     mars->queueSlots = mars->nWarriors * mars->processes + 1;
+#ifdef AMARS_PAD_RING
+    mars->queueSlots = 1u << (32 - __builtin_clz(mars->queueSlots - 1));
+#endif
 #ifdef AMARS_ASSEMBLY
     if (mars->nWarriors == 2)
         mars->queueSlots *= duel_queue_copies(mars->processes, mars->coresize);
@@ -256,6 +278,17 @@ sim_load_warrior(mars_t* mars, unsigned int pos, const insn_t * const code, unsi
         in = code[i].in;
 #endif
 
+#ifdef AMARS_WASM
+        unsigned op = in >> opPOS;
+        mars->wasmDat += WASM_BLOCKER(in) - WASM_BLOCKER(coreMem[k].in);
+        mars->wasmOps |= 1u << op;
+#ifndef AMARS_COMPACT
+        coreMem[k].handler = wasm_handler(in);
+#ifdef AMARS_BLOCKERS
+        coreMem[k].handler |= !WASM_BLOCKER(in) << 8;
+#endif
+#endif
+#endif
         coreMem[k].in = in;
 #ifdef AMARS_ASSEMBLY
         coreMem[k].handler = sim_handler(in);
@@ -496,6 +529,8 @@ sim_mw(mars_t* mars, const field_t *const war_pos_tab, u32_t* death_tab)
 
 #ifdef AMARS_ASSEMBLY
 #include <bridge.inc>
+#elif defined(AMARS_WASM)
+#include "wasm_bridge.h"
 #else
 /* NAME
  *     sim_proper -- the real simulator code
@@ -661,7 +696,7 @@ static int sim_proper(mars_t* mars, const field_t *positions, u32_t *deaths) {
 
 /* The size-optimized CLI only exposes battles. */
 #ifndef AMARS_NO_TRACE
-#ifndef AMARS_ASSEMBLY
+#if !defined(AMARS_ASSEMBLY) && !defined(AMARS_WASM)
 #undef SIM_TRACE
 #define SIM_FUNCTION sim_trace_loop
 #define SIM_EARLY 0
@@ -714,7 +749,7 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     unsigned char stack_flags[8192 * TRACE_STRIDE];
     unsigned char *flags;
     u32_t coresize;
-#ifndef AMARS_ASSEMBLY
+#if !defined(AMARS_ASSEMBLY) && !defined(AMARS_WASM)
     field_t pos[1];
     u32_t death[1] = {0};
 #endif
@@ -755,7 +790,11 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     pspace_clear(mars->pspacesOrigin[0]);
     pspace_set(mars->pspacesOrigin[0], 0, (field_t)(coresize - 1));
 
-#ifdef AMARS_ASSEMBLY
+#ifdef AMARS_WASM
+    wasm_solo(mars->coreMem, coresize, mars->queueMem, mars->processes, max_cycles,
+              mars->coreMem + w->start % coresize, mars->warTab, mars->pspacesOrigin,
+              mars->pspaceSize, flags, out);
+#elif defined(AMARS_ASSEMBLY)
     /* Only MOV.I changes opcodes, so validating the loaded code covers
        all future dispatches. Empty cells contain DAT. */
     for (u32_t i=0; i<w->len && i<coresize; ++i) {
@@ -786,6 +825,9 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     sim_trace_loop(mars, pos, death, max_cycles, flags, out);
 #endif
 #if !defined(AMARS_ASSEMBLY) || defined(AMARS_ARM64)
+#ifdef AMARS_SIMD
+    aggregate_simd(flags, coresize, w->len, out);
+#else
     for (i = 0; i < coresize; ++i) {
         unsigned char f = flags[i * TRACE_STRIDE];
         unsigned long long bit;
@@ -810,6 +852,7 @@ sim_solo_trace(mars_t *mars, const warrior_t *w, u32_t max_cycles, sim_trace_t *
     out->read_span = popcount64(r_mask);
     out->exec_span = popcount64(e_mask);
     out->active_span = popcount64(w_mask | r_mask | e_mask);
+#endif
 #endif
 
     if (flags != stack_flags) free(flags);

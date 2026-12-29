@@ -233,6 +233,9 @@ typedef struct mars_st {
 
     w_t* warTab;
     insn_t* coreMem;
+#ifdef AMARS_WASM
+    u32_t wasmDat, wasmOps;
+#endif
     insn_t** queueMem;
     u32_t pspaceSize;    /* # p-space slots per warrior. */
     pspace_t** pspaces;         /* p-spaces of each warrior. */

@@ -8,6 +8,8 @@ aMARS runs the entire Redcode execution loop—duels, multiwarrior battles, P-sp
 
 [Performance](#performance) · [Quick Start](#quick-start) · [Libraries & Bindings](#libraries-and-bindings) · [Apple Silicon Log](APPLE.md) · [Optimization Log](EXPERIMENTS.md) · [Library Guide](LIBRARY.md)
 
+The [WebAssembly library](wasm/README.md) runs duels, melee, and solo traces in generated Wasm assembly. Build one module for all hill sizes with `python build.py --wasm`.
+
 ## Why choose aMARS?
 
 * **Fastest emulator tested**: **1.82× faster than exMARS** and **1.54× faster than fMARS** on the Standard hill on Apple M1; **1.99× / 1.88× / 4.18× faster** than exMARS / fMARS / pMARS on Ryzen 9 5900X.

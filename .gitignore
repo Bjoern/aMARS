@@ -30,3 +30,7 @@ __pycache__/
 /arm64/*.inc
 /libamars.dylib
 /Mars.bundle
+/wasm/amars.wasm
+/wasm/amars-c*-p*.wasm
+/wasm/exmars.wasm
+/wasm/exp-*.wasm

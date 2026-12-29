@@ -15,6 +15,10 @@ static uint32_t random32(void) {
     return state;
 }
 static uint64_t hash = UINT64_C(14695981039346656037);
+#ifdef WASM_CHECK
+static uint64_t results[16130];
+const uint64_t *digests(void) { return results; }
+#endif
 static void digest(uint32_t value) {
     hash = (hash ^ value) * UINT64_C(1099511628211);
 }
@@ -33,6 +37,11 @@ int main(void) {
         m->cycles = 20 + test % 200;
         m->maxWarriorLength = 16;
         if (!sim_alloc_bufs(m)) return 2;
+#ifdef AMARS_PAD_RING
+        const unsigned queue_slots = m->queueSlots;
+#else
+        const unsigned queue_slots = 2*DUEL_PROCS+1;
+#endif
         for (round = 0; round < 2; ++round) {
             for (i = 0; i < m->coresize; ++i) {
                 insn_t *p = &m->coreMem[i];
@@ -93,7 +102,7 @@ int main(void) {
                 for (j = 0; j < w->nprocs; ++j) {
                     /* The ARM64 duel can queue the end of core for cell zero. */
                     digest((*q - m->coreMem) % m->coresize);
-                    if (++q == m->queueMem + (2*DUEL_PROCS+1)) q = m->queueMem;
+                    if (++q == m->queueMem + queue_slots) q = m->queueMem;
                 }
                 if (q != w->tail) return 7;
                 digest(m->pspacesOrigin[i]->lastresult);
@@ -102,7 +111,11 @@ int main(void) {
             }
         }
 
+#ifdef WASM_CHECK
+        results[test] = hash;
+#else
         printf("%u %016llx\n",test,(unsigned long long)hash);
+#endif
         if (test == 8064) {
             /* The first warrior overwrites the next scheduled DAT with
                MOV.I #0,$distance. A stale opcode would kill player two. */
@@ -132,11 +145,13 @@ int main(void) {
             if (sim_mw(m, m->positions, m->deaths) != 2) return 8;
             for (i = 0; i < 2; ++i) {
                 w_t *w = &m->warTab[i];
-                if ((w->tail - w->head + 2*DUEL_PROCS+1) % (2*DUEL_PROCS+1) != w->nprocs) return 9;
+                if ((w->tail - w->head + queue_slots) % queue_slots != w->nprocs) return 9;
             }
         }
         sim_free_bufs(m);
     }
+#ifndef WASM_CHECK
     printf("16130 cases, 32260 rounds: %016llx\n", (unsigned long long)hash);
+#endif
     return 0;
 }
