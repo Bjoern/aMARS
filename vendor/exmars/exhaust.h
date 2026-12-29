@@ -227,7 +227,7 @@ typedef struct mars_st {
     u32_t minsep;       /* minimum distance between warriors */
     u32_t processes;        /* default max. procs./warrior */
 
-    int fixedPosition;      /* initial position of warrior 2 */
+    int fixedPosition;      /* -F placement seed, 0 for random */
     int isMultiWarriorOutput;   /* multi-warrior output format. */
     u32_t maxWarriorLength;
 

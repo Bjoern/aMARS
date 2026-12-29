@@ -861,7 +861,7 @@ static int Mars_set_fixed_position(MarsObject *self, PyObject *value, void *clos
     }
     position = PyLong_AsLong(value);
     if (position == -1 && PyErr_Occurred()) return -1;
-    if (position != 0 && (position < (long)self->mars->minsep || position > MAX_FIXED_POSITION)) {
+    if (!valid_fixed_position(position, self->mars->minsep)) {
         PyErr_Format(PyExc_ValueError, "fixed_position must be 0 or %lu..%d, like pMARS -F",
                      (unsigned long)self->mars->minsep, MAX_FIXED_POSITION);
         return -1;

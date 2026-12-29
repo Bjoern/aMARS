@@ -25,11 +25,15 @@ removed = subprocess.run([cli, "-E"], capture_output=True, text=True)
 if not removed.returncode or "unknown option 'E'" not in removed.stdout + removed.stderr:
     raise RuntimeError("The CLI should reject the retired -E option")
 
-for position, accepted in (("99", False), ("100", True)):
+for position, accepted in (("0", True), ("99", False), ("100", True), ("7901", True),
+                           ("1073741824", True), ("1073741825", False), ("4294967396", False),
+                           ("999999999999999999999999999", False), ("100oops", False)):
     run = subprocess.run([cli, "-F", position, "examples/copy.red", "examples/split.red"],
                          capture_output=True, text=True)
     if (run.returncode == 0) != accepted:
         raise RuntimeError(f"-F {position} with the default separation: exit {run.returncode}")
+    if not accepted and position.isdigit() and "1073741824" not in run.stderr:
+        raise RuntimeError(f"-F range missing from error: {run.stderr}")
 
 def check(asm, source, *, small=False):
     build("check", source, asm, core, processes, small=small)

@@ -41,6 +41,12 @@ int main(void) {
     assert(!ex_set_early_exit(0));
     assert(!ex_fight_exact(a,b,40,result) && result[0]==156);
     int h[]={a,b,a};
+    assert(!ex_fight(a,b,5,1073741824,result) && result[0]==5);
+    assert(!ex_fight_exact(a,b,1073741824,result) && result[0]==156);
+    assert(!ex_fight_many(h,3,5,1073741824,result) && result[4]==5);
+    assert(ex_fight(a,b,5,1073741825,result)<0 && strstr(ex_error(),"1073741824"));
+    assert(ex_fight_exact(a,b,1073741825,result)<0);
+    assert(ex_fight_many(h,3,5,1073741825,result)<0);
     assert(!ex_fight_many(h,3,5,40,result));
     assert(result[2]==5 && result[4]==5 && result[10]==5);
     assert(!ex_unload(a) && ex_fight(a,b,5,40,result)<0);

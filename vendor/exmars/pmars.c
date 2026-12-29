@@ -2592,12 +2592,13 @@ void usage(void)
     puts(PROGRAM_VERSION);
     printf("usage: " PROGRAM_NAME " [opts] warriors...\n");
     printf("      " PROGRAM_NAME " --version\n");
-    printf("opts: -r <rounds>, -c <cycles>, -F <pos>, -s <coresize>,\n"
+    printf("opts: -r <rounds>, -c <cycles>, -F <seed>, -s <coresize>,\n"
            "      -p <maxprocs>, -l <maxlen>, -d <minsep>, -P, -8, -bk, -X\n"
+           "      -F: placement seed from -d through %d, or 0 for random placement\n"
            "      -8: enforce ICWS'88 rules when assembling (pMARS -8)\n"
            "      -P: every placement in both starting orders (pMARS -P); without -r,\n"
            "          2*(coresize-2*minsep+1) rounds play each once\n"
-           "      -X: disable default safe early ties; preserve final core/queues\n");
+           "      -X: disable default safe early ties; preserve final core/queues\n", MAX_FIXED_POSITION);
 #if EXMARS_FIXED_CORESIZE || EXMARS_FIXED_PROCESSES || EXMARS_FIXED_CYCLES
     printf("compiled constants (0=dynamic): core=%u processes=%lu cycles=%lu\n",
            (unsigned)EXMARS_FIXED_CORESIZE, (unsigned long)EXMARS_FIXED_PROCESSES,
@@ -2643,6 +2644,7 @@ void readargs(int argc, char** argv, mars_t* mars) {
     int cix;
     int tmp;
     int roundsGiven = 0;
+    long seed = 0;
     warriorNames_t* currWarrior = NULL;
 
     mars->warriorNames = NULL;
@@ -2664,12 +2666,15 @@ void readargs(int argc, char** argv, mars_t* mars) {
                     case 'P': mars->permutate = 1; break;
                     case '8': mars->SWITCH_8 = 1; break;
 
-                    case 'F':
-                        if ( n == argc-1 || !isdigit(argv[n+1][0]) )
-                            panic( "bad argument for option -F\n");
+                    case 'F': {
+                        char *end;
+                        if (n == argc-1 || !isdigit((unsigned char)argv[n+1][0]))
+                            panic("-F requires a nonnegative decimal placement seed\n");
+                        seed = strtol(argv[++n], &end, 10);
+                        if (*end) panic("-F requires a nonnegative decimal placement seed\n");
                         c = 0;
-                        mars->fixedPosition = atoi( argv[++n] );
                         break;
+                    }
 
                     case 's':
                         if ( n == argc-1 || !isdigit(argv[n+1][0]) )
@@ -2754,9 +2759,13 @@ void readargs(int argc, char** argv, mars_t* mars) {
 
     if ( mars->nWarriors == 0 )
         usage();
-    if (mars->fixedPosition && (mars->fixedPosition < (s32_t)mars->minsep ||
-                                mars->fixedPosition > MAX_FIXED_POSITION))
-        panic("fixed position must be 0 or at least the minimum separation (-d)\n");
+    /* Check after -d, before narrowing. strtol overflow also exceeds the limit. */
+    if (!valid_fixed_position(seed, mars->minsep)) {
+        fprintf(stderr, "-F seed must be 0 (random) or %lu (-d) through %d inclusive\n",
+                (unsigned long)mars->minsep, MAX_FIXED_POSITION);
+        exit(1);
+    }
+    mars->fixedPosition = (int)seed;
     if (mars->permutate) {
         /* As pMARS: before assembly, so ROUNDS is predefined to the count. */
         if (mars->nWarriors != 2)

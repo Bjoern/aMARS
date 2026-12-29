@@ -104,8 +104,11 @@ Browser applications still need their WebAssembly modules and loaders.
    the returned nonnegative handle for repeated matches. Negative fighter
    return codes indicate errors. Read `ex_error()` before the next call.
 4. `ex_fight` and `ex_fight_exact` write three 32-bit integers giving
-   the first warrior's wins, ties and losses. A fixed position of zero
-   requests random placement. The exact variant plays every legal position
+   the first warrior's wins, ties and losses. The placement seed (`fixedPosition`
+   in C, `fixed_position` in Python and Ruby, `position` in JavaScript) accepts
+   zero for random placement or any integer from the minimum separation
+   through 1,073,741,824 inclusive. Pass the full seed even when it exceeds
+   the core size. The exact variant plays every legal position
    in both starting orders, like `-P`. To disable early ties use
    `ex_set_early_exit(0)`.
 5. For 2 to 36 warriors use `ex_fight_many`. Allocate `n * (n + 1)`

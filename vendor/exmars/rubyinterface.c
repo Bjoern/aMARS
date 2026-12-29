@@ -251,8 +251,9 @@ VALUE mars_set_fixed_position(VALUE self, VALUE value) {
     mars_t *mars;
     long position = NUM2LONG(value);
     TypedData_Get_Struct(self, mars_t, &mars_type, mars);
-    if (position != 0 && (position < (long)mars->minsep || position > ((INT_MAX >> 1) + 1)))
-        rb_raise(rb_eArgError, "fixed_position must be 0 or minimum separation..1073741824");
+    if (!valid_fixed_position(position, mars->minsep))
+        rb_raise(rb_eArgError, "fixed_position must be 0 or %lu..%d, like pMARS -F",
+                 (unsigned long)mars->minsep, MAX_FIXED_POSITION);
     mars->fixedPosition = (int)position;
     return value;
 }

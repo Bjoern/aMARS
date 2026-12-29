@@ -31,7 +31,14 @@ for (const name of variants) {
   routes.set("/" + file, ["application/wasm", await readFile(new URL(file, import.meta.url))]);
 }
 for (
-  const name of ["bench.html", "worker.mjs", "benchmark.mjs", "amars.mjs", "amars.wasm", "exmars.wasm"]
+  const name of [
+    "bench.html",
+    "worker.mjs",
+    "benchmark.mjs",
+    "fighter-client.mjs",
+    "amars.wasm",
+    "exmars.wasm",
+  ]
 ) {
   const type = name.endsWith(".wasm")
     ? "application/wasm"

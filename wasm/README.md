@@ -13,24 +13,29 @@ python build.py --wasm
 deno run -A wasm/test.mjs
 ```
 
-Keep the generated `amars.wasm` next to `amars.mjs`. Serve both over HTTP for browser use. The runtime needs WebAssembly exception handling for the assembler's error recovery. Use a worker for long matches since calls after initialization are synchronous.
+Keep the generated `amars.wasm` next to [fighter-client.mjs](fighter-client.mjs). These two files implement the persistent exMARS JavaScript fighter API. Replace the client and add the binary in the same directory. Existing imports of `fighter-client.mjs` can stay unchanged. Update any deployment manifest or pinned hashes that name the old files. The client forwards its URL query to the Wasm request for cache versioning.
+
+The old Emscripten loaders expect their own binaries. This package does not replace the separate CLI, tournament or worker APIs. Serve the files over HTTP for browser use. WebAssembly exception handling is required for parser error recovery. Use a worker for long matches since fights are synchronous.
 
 ### Using multiple hills on a site
 
-The default module accepts hill settings at runtime. The wrapper fetches and compiles it once per worker, even for concurrent calls. Only `amars.mjs` and `amars.wasm` are needed at runtime.
+The default module accepts hill settings at runtime. The client fetches and compiles it once per worker, even for concurrent calls. Each fighter has isolated memory. `configure(hill)` changes settings and clears the loaded handles. Assembly calls share a separate parser instance and return independent copies of their results.
 
-```js
-import createMars from "./amars.mjs";
-const standard = await createMars();
-const nano = await createMars({ core: 80, cycles: 800, length: 5 });
-// Each context owns its handles and memory. Close it when finished.
-standard.close();
-nano.close();
-```
-
-For a dedicated hill, `python build.py --wasm --core 800 --processes 8` additionally produces `wasm/amars-c800-p8.wasm`. The generator embeds the core size and process limit as constants. The loader rejects mismatched settings. Pass the selected binary explicitly to `createMars`. Omitting `--processes` sets it to the core size. These optional builds leave the default module untouched.
+For a dedicated hill, `python build.py --wasm --core 800 --processes 8` additionally produces `wasm/amars-c800-p8.wasm`. The generator embeds the core size and process limit as constants. The loader rejects mismatched settings. Pass the selected bytes or compiled module to `createFighter(hill, {binary})`. Assembly still uses the default module. Omitting `--processes` sets it to the core size. These optional builds leave the default module untouched.
 
 Compare that build against the default with `deno run -A wasm/test.mjs wasm/amars-c800-p8.wasm 800 8`.
+
+### Upstream compatibility tests
+
+Run the exMARS `wasm/test-fighter.mjs` in strict mode with the aMARS client and binary. The [runner](test-exmars.py) stages files in a temporary directory. It requires the exMARS and pMARS CLI builds in the exMARS checkout's `dist/wasm`, Python 3 available as `python3`, and the five benchmark collections (nanobm07, tinybm04, psptop50, 94top50 and lp_koenigstuhl). It accepts flat collections and HILL32 subdirectories.
+
+The released exMARS client rejects Nano duel seed 76. The runner updates that one assertion in a temporary copy to check pMARS's first-round wrap to 5 and rejection above 2³⁰. Pass `--unmodified` to reproduce the original suite's failure on this intentional difference. The upstream checkout stays unchanged.
+
+```sh
+python wasm/test-exmars.py path/to/exMARS path/to/warriors_public --python-module path/to/exMARS/build/python
+```
+
+Omit `--python-module` to let the upstream suite locate or build its Python binding. The CLI modules act as independent references. Missing comparisons fail the run.
 
 ## Interpreter
 
@@ -148,33 +153,38 @@ recon2 reepicheep rotpendragon rov silvertalon12 sonofvain Stalker thunderstrike
 
 ## Example
 
-Save this module beside `amars.mjs` or run it in a module script on a page in the same directory.
-
 ```js
-import createMars from "./amars.mjs";
+import { assemble, createFighter } from "./fighter-client.mjs";
 
-const mars = await createMars({ core: 80, cycles: 800, length: 5 });
+const hill = { coreSize: 80, cycles: 800, processes: 80, maxLength: 5, minDistance: 5 };
+const fighter = await createFighter(hill);
 try {
-  const loop = mars.load(";redcode-94\n;assert 1\njmp 0\nend\n", 5);
-  const dead = mars.load(";redcode-94\n;assert 1\ndat 0,0\nend\n", 5);
-  console.log(mars.fight(loop, dead, 5, 20)); // [5, 0, 0]
+  const options = { rounds: 5, position: 20 };
+  const handles = [];
+  for (const code of ["jmp 0", "dat 0,0"]) {
+    const warrior = await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", hill, { rounds: options.rounds });
+    if (!warrior.ok) throw new Error(warrior.errors);
+    handles.push(fighter.load(warrior));
+  }
+  console.log(fighter.fight(...handles, options)); // { wins: 5, ties: 0, losses: 0 }
 } finally {
-  mars.close();
+  fighter.dispose();
 }
 ```
 
-Each call to `createMars` creates an isolated instance. Defaults are `core = 8000`, `cycles = 80000`, `processes = core`, `length = 100`, and `distance = length`. Supply `binary` as bytes or a compiled `WebAssembly.Module` to skip loading the file. Memory grows up to 512 MiB per instance.
+`validateHill(hill)` returns a frozen copy of the five required settings. `assemble(source, hill, { rounds = 1, icws88 = false } = {})` returns a promise. Use the intended round count for sources that reference `ROUNDS`. Success yields `{ok: true, instructions, start, pin, name, author, warnings}` with six-integer tuples in [amars.h](../amars.h) order and an array of warnings. Parser errors yield `{ok: false, errors, warnings}` with diagnostic strings. Invalid arguments throw or reject.
 
-| Method | Result |
+| Fighter member | Result |
 | --- | --- |
-| `assemble(source, rounds = 1)` | Metadata and a copied flat `Int32Array` of six integers per instruction in [amars.h](../amars.h) order |
-| `load(source, rounds = 1)` | A reusable handle. Pass the intended round count for sources that reference `ROUNDS`. |
-| `unload(handle)` | Frees the handle for reuse |
-| `fight(a, b, rounds = 1, position = 0)` | Wins, ties and losses for a |
-| `fightExact(a, b, position = 0)` | Same scores across all legal separations and both starting orders |
-| `fightMany(handles, rounds = 1, position = 0)` | One row per warrior with deaths followed by counts for 1 through n survivors |
-| `soloTrace(handle, cycles)` | Object with the 15 named `amars_trace` counters |
-| `setICWS88(on)`, `setEarlyExit(on)` | Toggle assembler compatibility or early tie detection |
-| `close()` | Releases the context and its handles |
+| `hill`, `configure(hill)` | Read or replace the settings. Reconfiguration invalidates handles. |
+| `load(warrior)`, `unload(handle)` | Load an assembly result to get a reusable handle, or release one |
+| `fight(a, b, {rounds, position})` | `{wins, ties, losses}` for a |
+| `exact(a, b, {position} = {})` | Same scores plus `rounds` across all legal separations and both starting orders |
+| `fightMany(handles, {rounds, position})` | `{results}` with one row per warrior containing deaths then counts for 1 through n survivors |
+| `soloTrace(handle, cycles)` | aMARS extension returning the 15 named `amars_trace` counters |
+| `setEarlyExit(on)` | Toggle early tie detection, enabled by default |
+| `dispose()` | Release the instance and handles |
 
-Position follows the native `-F` seed convention. Use a nonzero value for reproducible matches. Errors throw JavaScript exceptions. The test suite includes the six [pMARS regression cases](../tests/pmars_compat/run.py) with early exit both enabled and disabled.
+Position follows the native `-F` seed convention. Omit it or use zero for random placement. All three match methods accept integers from `minDistance` through `2 ** 30` inclusive, even on small cores. Pass the full seed to preserve the sequence across rounds.
+
+The local tests share [placement expectations](../tests/pmars_compat/placements.json) with the native suite. To check them against a pMARS server build with permutation support, run `python tests/pmars_compat/run.py ./aMARS --pmars path/to/pmars` (use `./aMARS.exe` on Windows).

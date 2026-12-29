@@ -1,15 +1,16 @@
 """pMARS compatibility regressions for the exMARS command-line engine.
 
-Each case fights two fixtures and expects pMARS's wins/ties rows, in both the
+Each case checks pMARS's duel scores or melee histograms, in both the
 default (safe early ties) and -X (exact) modes. The expectations come from
 pMARS 0.9.6 (corewar.dev pmars_experiments, built with -DEXT94 -DPERMUTATE
--DRWLIMIT -DSERVER); every case fails on the exMARS that preceded the fix.
+-DRWLIMIT -DSERVER).
 
     python tests/pmars_compat/run.py path/to/exmars-fast.exe [--pmars path/to/pmars.exe]
 
 --pmars also checks the expectations against a pMARS binary (run with -b -k).
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -33,13 +34,28 @@ CASES = [
 ]
 COMMON = ["-c", "1000"]
 
+# Share pMARS's expected rows with the JavaScript fighter tests. On Nano,
+# 76 wraps to 5 but must retain its own RNG sequence. With -P, 1073741678
+# draws offset 5 last, leaving no next round for the probe to die in.
+with open(os.path.join(HERE, "placements.json")) as f:
+    for case in json.load(f):
+        opts = ["-F", str(case["position"]), "-s", "80", "-p", "80", "-l", "5", "-d", "5"]
+        opts += ["-P"] if case.get("exact") else ["-r", str(case["rounds"])]
+        files = ["idle.red", "seed_probe.red"]
+        if len(case["rows"]) == 3:
+            files.append("../../examples/copy.red")
+        CASES.append(("placement " + " ".join(opts), "large -F seed", opts, files,
+                      [" ".join(map(str, row)) for row in case["rows"]]))
 
-def rows(cmd):
+
+def rows(cmd, count, pmars):
     run = subprocess.run(cmd, capture_output=True, text=True, cwd=HERE)
     out = run.stdout
     if "specialized build requires" in run.stdout + run.stderr:
         return None  # a fixed-settings build rejects this case's core or processes
-    return [" ".join(line.split()[:2]) for line in out.strip().splitlines()[-2:]]
+    # pMARS -k prepends the formula score to each melee histogram.
+    skip = 1 if pmars and count > 2 else 0
+    return [" ".join(line.split()[skip:]) for line in out.strip().splitlines()[-count:]]
 
 
 def main():
@@ -55,7 +71,7 @@ def main():
         if a.pmars:
             runs.append(("pmars", [os.path.abspath(a.pmars), "-b", "-k", *COMMON, *options, *warriors]))
         for mode, cmd in runs:
-            got = rows(cmd)
+            got = rows(cmd, len(warriors), mode == "pmars")
             if got is None:
                 print(f"skip {name} ({mode}): settings rejected by this fixed build")
             elif got != expected:

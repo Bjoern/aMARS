@@ -32,7 +32,9 @@ AMARS_API int ex_load(const int32_t *insns, int count, int start, int hasPin, in
 AMARS_API int ex_unload(int handle);
 AMARS_API int ex_set_early_exit(int on);
 AMARS_API const char *ex_error(void);
-/* Pair output is three int32 values: wins, ties, losses for a. */
+/* All fixedPosition arguments (including amars_* below) are placement seeds:
+   0 for random, otherwise minDistance through 1073741824 inclusive.
+   Pair output is three int32 values: wins, ties, losses for a. */
 AMARS_API int ex_fight(int a, int b, int rounds, int fixedPosition, int32_t *out);
 AMARS_API int ex_fight_exact(int a, int b, int fixedPosition, int32_t *out);
 /* n*(n+1) output values. Per warrior: deaths, then rounds alive with

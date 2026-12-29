@@ -105,12 +105,14 @@ Each warrior prints one row of `wins ties` (in input order). For example, `19 59
 | Option | Meaning |
 |---|---|
 | `-r 100` | Number of rounds (alternates starting warrior) |
-| `-F 4000` | Initial placement of warrior 2 (deterministic sequence afterward) |
+| `-F 4000` | Reproducible placement seed. Use 0 for random placement or any integer from `-d` through 1,073,741,824 inclusive. |
 | `-s 8000` | Core size in cells (1–65,535) |
 | `-p 8000` | Maximum processes per warrior |
 | `-c 80000` | Cycle limit per warrior |
 | `-l 100` / `-d 100` | Maximum warrior length / minimum separation |
 | `-X` | Disable safe early-tie shortcuts and run every round to completion |
+
+In an ordinary duel, the first offset wraps within the legal range. On Standard, `-F 7901` starts warrior 2 at cell 100. Later rounds use the full seed, so `-F 7901` and `-F 100` can produce different scores. With `-P`, the seed determines the order of placements and starting warriors. In melee it seeds the placement of the whole group.
 
 Example non-standard hill (Nano):
 

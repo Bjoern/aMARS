@@ -1,4 +1,6 @@
-import createMars from "./amars.mjs";
+import { assemble, createFighter } from "./fighter-client.mjs";
+
+const hill = { coreSize: 8000, cycles: 80000, processes: 8000, maxLength: 100, minDistance: 100 };
 
 export async function benchmark(
   {
@@ -18,6 +20,10 @@ export async function benchmark(
   if (!["duel", "solo", "melee"].includes(mode)) throw Error("Expected duel, melee or solo");
   if (mode === "melee" && files.length < players) throw Error("Need " + players + " warriors");
   if (mode === "melee") log(players, "warriors per match");
+  const warriors = await Promise.all(
+    sources.map((s) => assemble(s.split("\0")[0], hill, { rounds: mode === "solo" ? 1 : +rounds })),
+  );
+  const options = { rounds: +rounds, position: 1234 };
   const engines = [];
   try {
     const modules = [
@@ -27,9 +33,10 @@ export async function benchmark(
     if (baseline) modules.push(["previous", baseline]);
     for (const name of variants) modules.push([name, new URL("exp-" + name + ".wasm", import.meta.url)]);
     for (const [name, path] of modules) {
-      const binary = await load(path);
-      const sim = await createMars({ binary });
-      const ids = sources.map((s) => sim.load(s.split("\0")[0], mode === "solo" ? 1 : +rounds));
+      const sim = name === "amars"
+        ? await createFighter(hill)
+        : await createFighter(hill, { binary: await load(path) });
+      const ids = warriors.map((w) => sim.load(w));
       const groups = ids.map((_, i) =>
         Array.from({ length: players }, (_, d) => ids[(i + d) % ids.length])
       );
@@ -42,11 +49,11 @@ export async function benchmark(
             for (const id of ids) results.push(sim.soloTrace(id, 80000));
           }
         } else if (mode === "melee") {
-          for (const group of groups) results.push(sim.fightMany(group, +rounds, 1234));
+          for (const group of groups) results.push(sim.fightMany(group, options));
         } else {
           for (let i = 1; i < ids.length; i++) {
             for (let j = 0; j < i; j++) {
-              results.push(sim.fight(ids[i], ids[j], +rounds, 1234));
+              results.push(sim.fight(ids[i], ids[j], options));
             }
           }
         }
@@ -94,6 +101,6 @@ export async function benchmark(
     for (const engine of engines) log(engine.name, "median", median(engine).toFixed(1), "ms");
     log("All", expected.length, mode, "results matched on every pass.");
   } finally {
-    for (const e of engines) e.sim.close();
+    for (const e of engines) e.sim.dispose();
   }
 }

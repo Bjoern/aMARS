@@ -240,6 +240,11 @@ const char* sanity_error(mars_t* mars)
     if ( mars->minsep == 0 ) {
         mars->minsep = min(mars->coresize/mars->nWarriors, mars->maxWarriorLength);
     }
+    if (!valid_fixed_position(mars->fixedPosition, mars->minsep)) {
+        snprintf(mars->errmsg, sizeof(mars->errmsg), "-F seed must be 0 or %lu..%d\n",
+                 (unsigned long)mars->minsep, MAX_FIXED_POSITION);
+        return mars->errmsg;
+    }
 
     /* Make sure minsep dominates the lengths of all warriors. */
     for (i=0; i<mars->nWarriors; i++) {

@@ -269,8 +269,11 @@ static int check_pair(amars_context *ctx, int a, int b, int32_t *out)
 
 static int check_position(amars_context *ctx, int fixedPosition)
 {
-    if (fixedPosition != 0 && (fixedPosition < ctx->hill.minDistance || fixedPosition > MAX_FIXED_POSITION))
-        return fail(ctx, EX_E_ARG, "fixedPosition must be 0 or minDistance..MAXCORESIZE, like pMARS -F");
+    if (!valid_fixed_position(fixedPosition, ctx->hill.minDistance)) {
+        snprintf(ctx->err, sizeof(ctx->err), "fixedPosition must be 0 or %d..%d, like pMARS -F",
+                 ctx->hill.minDistance, MAX_FIXED_POSITION);
+        return EX_E_ARG;
+    }
     return EX_OK;
 }
 

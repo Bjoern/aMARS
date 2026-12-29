@@ -1,50 +1,119 @@
 import { readFile } from "node:fs/promises";
 import { argv } from "node:process";
 import assert from "node:assert/strict";
-import createMars from "./amars.mjs";
+import { assemble, createFighter, validateHill } from "./fighter-client.mjs";
 
-const [mars, standard] = await Promise.all([
-  createMars({ core: 80, cycles: 800, length: 5 }),
-  createMars(),
-]);
+const nano = { coreSize: 80, cycles: 800, processes: 80, maxLength: 5, minDistance: 5 };
+const std = { coreSize: 8000, cycles: 80000, processes: 8000, maxLength: 100, minDistance: 100 };
+const [mars, standard] = await Promise.all([createFighter(nano), createFighter(std)]);
+assert.ok(Object.isFrozen(mars.hill));
+assert.deepEqual(mars.hill, validateHill(nano));
 const warrior = (code) =>
   ";redcode-94\n;name Loop\n;author Test\n;assert CORESIZE==80\n" + code + "\nend\n";
-assert.throws(() => mars.load(warrior("oops 0")));
-const loop = mars.assemble(warrior("jmp 0"));
+const [bad, loop, warning, standardWarrior] = await Promise.all([
+  assemble(warrior("oops 0"), nano),
+  assemble(warrior("jmp 0"), nano),
+  assemble("jmp 0", nano),
+  assemble(";redcode-94\n;assert CORESIZE==8000\nmov.i 0,1\nend\n", std),
+]);
+assert.equal(bad.ok, false);
+assert.match(bad.errors, /Error/);
+assert.throws(() => mars.load(bad), /failed to assemble/);
+assert.equal(loop.ok, true);
+assert.deepEqual(loop.warnings, []);
+assert.match(warning.warnings[0], /assert/);
+const loadNano = async (code) => mars.load(await assemble(warrior(code), nano));
 assert.equal(loop.name, "Loop");
 assert.equal(loop.author, "Test");
-assert.equal(loop.instructions.length, 6);
-const a = mars.load(warrior("jmp 0"));
-const b = mars.load(warrior("dat 0,0"));
-const imp = mars.load(warrior("mov.i 0,1"));
-const standardImp = standard.load(";redcode-94\n;assert CORESIZE==8000\nmov.i 0,1\nend\n");
+assert.equal(loop.instructions[0].length, 6);
+const a = mars.load(loop);
+const b = await loadNano("dat 0,0");
+const imp = await loadNano("mov.i 0,1");
+const standardImp = standard.load(standardWarrior);
 assert.equal(standard.soloTrace(standardImp, 90).unique_exec, 90);
-standard.close();
-assert.deepEqual(mars.fight(a, b, 5, 20), [5, 0, 0]);
-assert.deepEqual(mars.fightExact(b, a, 20), [0, 0, 142]);
-assert.deepEqual(mars.fightMany([a, b, a], 5, 20), [[0, 0, 5, 0], [5, 0, 0, 0], [0, 0, 5, 0]]);
+standard.dispose();
+assert.deepEqual(mars.fight(a, b, { rounds: 5, position: 20 }), { wins: 5, ties: 0, losses: 0 });
+assert.deepEqual(mars.exact(b, a, { position: 20 }), { wins: 0, ties: 0, losses: 142, rounds: 142 });
+assert.deepEqual(mars.fightMany([a, b, a], { rounds: 5, position: 20 }).results, [[0, 0, 5, 0], [
+  5,
+  0,
+  0,
+  0,
+], [0, 0, 5, 0]]);
 const trace = mars.soloTrace(imp, 90);
 assert.equal(trace.unique_exec, 80);
 assert.equal(trace.external_writes, 79);
 // Exercise the two survivors in different starting orders, including P-space
 // writes after a death. PIN 7 shares cell 1 between the writer and reader.
-const writer = mars.load(warrior("pin 7\nstp.ab #7,#1\njmp 0"));
-const reader = mars.load(warrior("pin 7\nnop 0\nldp.ab #1,2\nseq.ab #7,1\ndat 0\njmp 0"));
+const writer = await loadNano("pin 7\nstp.ab #7,#1\njmp 0");
+const reader = await loadNano("pin 7\nnop 0\nldp.ab #1,2\nseq.ab #7,1\ndat 0\njmp 0");
 for (const early of [false, true]) {
   mars.setEarlyExit(early);
   for (const ids of [[b, reader, writer], [reader, b, writer], [reader, writer, b]]) {
-    const scores = mars.fightMany(ids, 9, 20);
+    const scores = mars.fightMany(ids, { rounds: 9, position: 20 }).results;
     assert.deepEqual(scores, ids.map((id) => id === b ? [9, 0, 0, 0] : [0, 0, 9, 0]));
   }
 }
 mars.unload(a);
 assert.throws(() => mars.fight(a, b), /handle/);
-mars.close();
-assert.throws(() => mars.load(warrior("jmp 0")), /closed/);
+mars.configure(std);
+assert.throws(() => mars.soloTrace(imp, 90), /handle/);
+mars.dispose();
+mars.dispose();
+assert.throws(() => mars.load(loop), /disposed/);
 
 const binary = await WebAssembly.compile(await readFile(new URL("./amars.wasm", import.meta.url)));
 const fixture = (name) =>
   readFile(new URL("../tests/pmars_compat/" + name + ".red", import.meta.url), "utf8");
+
+// These same rows are checked against the pMARS CLI by tests/pmars_compat/run.py.
+const placements = JSON.parse(
+  await readFile(
+    new URL("../tests/pmars_compat/placements.json", import.meta.url),
+    "utf8",
+  ),
+);
+const hill = { ...nano, cycles: 1000 };
+const probe = await createFighter(hill);
+const ids = [];
+for (
+  const source of [
+    await fixture("idle"),
+    await fixture("seed_probe"),
+    await readFile(new URL("../examples/copy.red", import.meta.url), "utf8"),
+  ]
+) {
+  ids.push(probe.load(await assemble(source, hill)));
+}
+const [idle, attacker] = ids;
+for (const { position, rounds, exact, rows } of placements) {
+  for (const early of [true, false]) {
+    probe.setEarlyExit(early);
+    if (rows.length === 2) {
+      const expected = { wins: rows[0][0], ties: rows[0][1], losses: rows[1][0] };
+      if (exact) {
+        assert.deepEqual(probe.exact(idle, attacker, { position }), { ...expected, rounds: 142 });
+        continue;
+      }
+      assert.deepEqual(probe.fight(idle, attacker, { rounds, position }), expected);
+    }
+    // The CLI prints deaths last. The fighter returns them first.
+    const results = rows.map((row, i) =>
+      rows.length === 2 ? [rows[1 - i][0], ...row] : [row.at(-1), ...row.slice(0, -1)]
+    );
+    assert.deepEqual(probe.fightMany(ids.slice(0, rows.length), { rounds, position }), { results });
+  }
+}
+for (const position of [4, 2 ** 30 + 1, 2 ** 32 + 5, 5.5]) {
+  const options = { rounds: 1, position };
+  const range = /5\.\.1073741824/;
+  assert.throws(() => probe.fight(idle, attacker, options), range);
+  assert.throws(() => probe.exact(idle, attacker, { position }), range);
+  assert.throws(() => probe.fightMany(ids.slice(0, 2), options), range);
+  assert.throws(() => probe.fightMany(ids, options), range);
+}
+probe.dispose();
+
 for (
   const [left, right, core = 8000] of [
     ["idle", "seed_zero"],
@@ -55,39 +124,43 @@ for (
     ["wide_fields", "idle", 55440],
   ]
 ) {
-  const sim = await createMars({ binary, core, cycles: 1000 });
+  const hill = { ...std, coreSize: core, processes: core, cycles: 1000 };
+  const sim = await createFighter(hill, { binary });
   const seedZero = right === "seed_zero";
   const rounds = seedZero ? 20 : 10;
-  const x = sim.load(await fixture(left), rounds);
-  const y = sim.load(await fixture(right), rounds);
+  const x = sim.load(await assemble(await fixture(left), hill, { rounds }));
+  const y = sim.load(await assemble(await fixture(right), hill, { rounds }));
   for (const early of [true, false]) {
     sim.setEarlyExit(early);
     assert.deepEqual(
-      sim.fight(x, y, rounds, seedZero ? 100 : 4000),
-      seedZero ? [0, 19, 1] : [0, 10, 0],
+      sim.fight(x, y, { rounds, position: seedZero ? 100 : 4000 }),
+      seedZero ? { wins: 0, ties: 19, losses: 1 } : { wins: 0, ties: 10, losses: 0 },
       left,
     );
   }
-  sim.close();
+  sim.dispose();
 }
 // Optional fixed build, e.g. test.mjs wasm/amars-c800-p8.wasm 800 8.
 if (argv[2]) {
   const core = Number(argv[3]), processes = Number(argv[4]);
   const fixed = await WebAssembly.compile(await readFile(argv[2]));
-  const settings = { core, processes, cycles: 4000, length: 4 };
-  await assert.rejects(createMars({ ...settings, binary: fixed, processes: processes + 1 }));
-  await assert.rejects(createMars({ ...settings, binary: fixed, core: core - 1 }));
+  const settings = { coreSize: core, processes, cycles: 4000, maxLength: 4, minDistance: 4 };
+  await assert.rejects(createFighter({ ...settings, processes: processes + 1 }, { binary: fixed }));
+  await assert.rejects(createFighter({ ...settings, coreSize: core - 1 }, { binary: fixed }));
   const exercise = async (module) => {
-    const sim = await createMars({ ...settings, binary: module });
-    const load = (code) => sim.load(";redcode-94\n;assert 1\n" + code + "\nend\n", 11);
-    const split = load("spl 0\njmp -1"), copy = load("mov.i 0,1"), dead = load("dat 0");
+    const sim = await createFighter(settings, { binary: module });
+    const load = async (code) =>
+      sim.load(await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", settings, { rounds: 11 }));
+    const split = await load("spl 0\njmp -1"),
+      copy = await load("mov.i 0,1"),
+      dead = await load("dat 0");
     const results = [
-      sim.fight(copy, split, 11, 4),
-      sim.fightMany([dead, copy, split], 11, 4),
+      sim.fight(copy, split, { rounds: 11, position: 4 }),
+      sim.fightMany([dead, copy, split], { rounds: 11, position: 4 }),
       sim.soloTrace(split, 4000),
       sim.soloTrace(copy, 4000),
     ];
-    sim.close();
+    sim.dispose();
     return results;
   };
   assert.deepEqual(await exercise(fixed), await exercise(binary));

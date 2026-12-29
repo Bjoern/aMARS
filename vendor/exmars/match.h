@@ -7,7 +7,13 @@
 #include "exhaust.h"
 
 /* Largest -F value pMARS accepts (MAXCORESIZE). */
-#define MAX_FIXED_POSITION ((INT_MAX >> 1) + 1)
+#define MAX_FIXED_POSITION 1073741824
+
+/* Zero selects automatic placement. Nonzero seeds can exceed the core. */
+static inline int valid_fixed_position(long seed, long minsep)
+{
+    return seed == 0 || (seed >= minsep && seed <= MAX_FIXED_POSITION);
+}
 
 /* mars_match() results. On failure mars->errmsg says why. */
 #define MATCH_OK 0
