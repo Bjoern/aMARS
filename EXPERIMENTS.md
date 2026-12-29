@@ -485,3 +485,54 @@ the final version matched pMARS.
 | Nano | 24.40 | 24.13 | 25.43 | +4.2% |
 | Eight processes | 14.74 | 14.62 | 14.90 | +1.1% |
 | P-space | 15.43 | 15.33 | 15.57 | +0.9% |
+
+## Further x86-64 hot-path experiments
+
+Six follow-up x86-64 ideas were evaluated against the cleaned 8-byte-cell,
+long-queue baseline on Windows x64 (Ryzen 9 5900X pinned to logical CPU 6,
+MinGW-w64 GCC 16.2.0 `-O3 -std=gnu17 -fomit-frame-pointer -fno-strict-aliasing`,
+early ties and per-match opcode checks enabled).
+
+Initial screening used five suites assembled from `corewar-rl` Koenigstuhl
+warriors; final selection and verification used the five canonical hill
+corpora (`94top50`, `nanobm07`, `tinybm04`, `psptop50`, and `94top50` at eight
+processes) in both a single-process per-pair alternating harness (`ld -r` +
+`objcopy --redefine-syms`, 3–5 passes, round-by-round outcome checks) and the
+full cross-engine `benchmarks/hills/run.py` suite ([raw timings](benchmarks/data/current.json)).
+
+### Kept: preserve `r11` across all hot handlers
+
+Non-`.I` `MOV` and `LDP` never needed operand B's value, yet were not marked
+`cached=1` (and `LDP` also loaded B needlessly), causing a redundant
+`load_target`. For `ADD`, `SUB`, `MUL`, `DIV`, `MOD`, `SLT`, `SEQ`, `SNE` and
+`STP`, `r8` is dead once operand A is loaded, so loading operand B into `r8d`
+keeps the turn-ahead handler in `r11` intact for every hot handler. Hot `SEQ.I`
+and `SNE.I` load 8-byte cells into `r10` and `r8` and compare the low 48 bits
+(`a`, `b`, `in`) with `xor r10,r8; shl r10,16`, replacing two word loads and
+two compares.
+
+Per-pair alternating medians (and pass ranges) on the five canonical corpora.
+All round outcomes matched pMARS, and the full `test.py` suite passed:
+
+| Canonical hill | `keep_r11` (hill-specialized) | `keep_r11` (generic 8000/8000) | `+ reuse_head` (specialized, rejected) | `+ reuse_head + cluster` (specialized, rejected) |
+|---|---:|---:|---:|---:|
+| Standard (`94top50`) | **+0.51%** (+0.23..+0.60%) | **+0.87%** (+0.52..+1.00%) | +0.48% (+0.08..+0.61%) | +0.34% (-0.12..+0.39%) |
+| Tiny (`tinybm04`) | **+0.27%** (+0.23..+1.47%) | **+0.10%** (-0.13..+0.17%) | +0.37% (+0.01..+1.59%) | +0.87% (+0.86..+1.73%) |
+| Nano (`nanobm07`) | **+0.01%** (-0.38..+0.24%) | -0.14% (-0.23..+0.01%) | +1.33% (+0.96..+1.53%) | +1.88% (+1.67..+1.88%) |
+| Eight processes (`94top50`) | **+1.05%** (+0.96..+1.61%) | **+2.11%** (+1.47..+3.17%) | -0.17% (-0.41..+0.01%) | -3.66% (-3.92..-3.33%) |
+| P-space (`psptop50`) | **+0.39%** (+0.27..+0.46%) | **+0.68%** (+0.65..+0.72%) | +0.50% (+0.22..+0.73%) | +1.48% (+1.45..+2.04%) |
+
+`keep_r11` alone improved or held flat on every canonical hill in both the
+hill-specialized and generic 8000/8000 builds, and brought the hill-specialized
+Eight-processes build past 2× exMARS (`0.683 s`, 2.04× exMARS / 1.60× fMARS).
+
+### Tried and not adopted
+
+| Change | Result | Why |
+|---|---|---|
+| Reuse `[r13+\head]` from `fast_copy` in `fetch` (`reuse_head`) | Canonical: Nano +1.33%, P-space +0.50%, Tiny +0.37%, Standard +0.48%, Eight processes **-0.17%** (down from +1.05%) | Splits the fused `cmp r9,[r13+\head]` micro-op into `mov rax,[r13+\head]; cmp r9,rax`, costing ~1.2% on Eight processes |
+| Frequency-cluster hot handlers (`profile.json` order, `.p2align 6`) | Canonical on top of `keep_r11 + reuse_head`: Nano +1.88%, P-space +1.48%, Tiny +0.87%, Standard +0.34%, Eight processes **-3.66%** (and -2.02% on generic LP screening) | Packing the hottest handlers consecutively created BTB/branch-predictor contention on eight-process `94top50` |
+| Defer `movzx ecx,[rbx+2]; address r9,rbx` out of `fetch` into handlers that need B | Screening: Standard +0.65%, LP +0.29%, P-space +0.88%, Tiny **-0.82%**, Nano **-1.94%** | Computing `r9` before `jmp rdx` overlaps the `[rbx+2]` load with dispatch and retires it before indirect-branch mispredictions (highest on Nano and Tiny) |
+| Check `nprocs >= ebp` instead of `ebp < limit` in `fast_split` | Screening: Nano +2.74%, LP +0.55%, Standard -0.10%, Tiny **-0.82%**, P-space **-2.28%** | Replaces an immediate register compare with a memory load of `[rsp+nprocs0]` on the branch critical path, triggering store-to-load forwarding stalls on back-to-back `SPL`s |
+| 32-byte hot-handler alignment (`.p2align 5`) with clustering | Screening: Standard +0.52%, LP -0.63%, Tiny -1.05%, P-space -1.81%, Nano **-7.99%** | Splitting hot handlers across 64-byte Zen 3 fetch/uop-cache windows hurts indirect-branch targets |
+| 16-bit relative offsets in `solo.S`'s `trace_table` (18 KB vs 72 KB) | Per-warrior paired: 500 cycles **+14.07%**, 5,000 cycles +1.12%, 80,000 cycles **-7.31%** | Smaller table cuts cold L1D misses right after the 64 KB trace-flag sweep at 500 cycles, but the extra `add` on the dispatch path costs 7.3% on long traces |

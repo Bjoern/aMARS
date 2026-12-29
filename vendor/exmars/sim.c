@@ -132,7 +132,7 @@ enum { DUEL_QUEUE = 2048 };
 static u32_t
 duel_queue_copies(u32_t processes, u32_t coresize)
 {
-    if (processes >= coresize/2 || processes >= DUEL_QUEUE/2) return 1;
+    if (processes >= (coresize + 1)/2 || processes >= DUEL_QUEUE/2) return 1;
     return DUEL_QUEUE / (2*processes + 1);
 }
 #endif

@@ -5,8 +5,6 @@ __pycache__/
 /numbers.inc
 /expanded.inc
 /ops.inc
-/sim.c
-/sim_loop.inc
 /benchmarks/run/
 /benchmarks/sizes/
 *.dll

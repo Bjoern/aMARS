@@ -6,13 +6,15 @@
 #define SOLO
 #define duel solo
 .intel_syntax noprefix
+.equ solo_cycles,80
+.equ solo_nprocs,84
 .equ flags_ptr,136
 .equ trace_ptr,144
 .equ loaded_len,168
 .macro solo_init
-    mov [rsp+72],r8
-    mov [rsp+80],ebp
-    mov dword ptr [rsp+84],1
+    mov [rsp+war_tab],r8
+    mov [rsp+solo_cycles],ebp
+    mov dword ptr [rsp+solo_nprocs],1
     mov rdi,[r8+8]
     mov rsi,[r8]
     mov r15,[rsp+flags_ptr]

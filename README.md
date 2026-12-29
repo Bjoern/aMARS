@@ -10,7 +10,7 @@ aMARS runs the entire Redcode execution loop—duels, multiwarrior battles, P-sp
 
 ## Why choose aMARS?
 
-* **Fastest emulator tested**: **1.82× faster than exMARS** and **1.54× faster than fMARS** on the Standard hill on Apple M1; **1.91× / 1.86× / 4.21× faster** than exMARS / fMARS / pMARS on Ryzen 9 5900X.
+* **Fastest emulator tested**: **1.82× faster than exMARS** and **1.54× faster than fMARS** on the Standard hill on Apple M1; **1.96× / 1.85× / 4.21× faster** than exMARS / fMARS / pMARS on Ryzen 9 5900X.
 * **Complete ICWS '94 in assembly**: Full P-space (`LDP`/`STP` with `PIN`), multiwarrior melee, and solo execution tracing—unlike fMARS, there are no missing P-space features or hill restrictions.
 * **Drop-in replacement**: Familiar pMARS/exMARS command-line options plus a thread-safe C library (`libamars`), Python module, and Ruby module with zero runtime dependencies.
 * **One binary for every hill**: Run Standard, Tiny, Nano, limited-process, and P-space hills from the same executable via `-s`, `-p`, and `-c`.
@@ -40,13 +40,13 @@ AMD Ryzen 9 5900X (Windows x64, pinned to one logical CPU), MinGW-w64 GCC 16.2.0
 
 | Hill | Rounds | pMARS (s) | exMARS (s) | fMARS (s) | aMARS (s) | vs exMARS | vs fMARS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | 13,688 | 15.586 | 7.067 | 6.894 | **3.706** | **+90.7% (1.91×)** | **+86.0% (1.86×)** |
-| Nano | 173,950 | 1.082 | 0.388 | 0.607 | **0.248** | **+56.4% (1.56×)** | **+144.6% (2.45×)** |
-| Tiny | 120,000 | 13.001 | 5.434 | 5.543 | **3.039** | **+78.8% (1.79×)** | **+82.4% (1.82×)** |
-| Eight processes | 13,688 | 3.330 | 1.328 | 1.073 | **0.686** | **+93.4% (1.93×)** | **+56.3% (1.56×)** |
-| P-space | 11,024 | 10.422 | 4.514 | — | **2.483** | **+81.8% (1.82×)** | — |
+| Standard | 13,688 | 15.548 | 7.214 | 6.842 | **3.689** | **+95.5% (1.96×)** | **+85.5% (1.85×)** |
+| Nano | 173,950 | 1.087 | 0.426 | 0.608 | **0.252** | **+69.1% (1.69×)** | **+141.3% (2.41×)** |
+| Tiny | 120,000 | 12.973 | 5.696 | 5.531 | **3.018** | **+88.7% (1.89×)** | **+83.3% (1.83×)** |
+| Eight processes | 13,688 | 3.301 | 1.394 | 1.094 | **0.683** | **+104.1% (2.04×)** | **+60.2% (1.60×)** |
+| P-space | 11,024 | 10.415 | 4.543 | — | **2.476** | **+83.5% (1.83×)** | — |
 
-The `aMARS` column shows the hill-specialized x86-64 build (4.21× faster than pMARS on Standard; the runtime-sized generic loop runs Standard in 3.877 s). fMARS 0.0.207 builds include a local DIV/MOD fix and do not support P-space.
+The `aMARS` column shows the hill-specialized x86-64 build (4.21× faster than pMARS on Standard; the runtime-sized generic loop runs Standard in 3.848 s). fMARS 0.0.207 builds include a local DIV/MOD fix and do not support P-space.
 
 exMARS here is the bundled [optimized fork](https://github.com/Bjoern/exMARS). Compared with the [original exMARS](benchmarks/hills/README.md#original-exmars) from 2019, aMARS is 2.3–3.0× as fast.
 
