@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" height="520" role="img" aria-labelledby="chart-title">
+  <title id="chart-title">aMARS throughput progression across versions per Core War hill</title>
+  <style>
+    svg {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --grid: #d8dee4;
+      --band: #f6f8fa;
+      --c1: #2563eb;
+      --c2: #16a34a;
+      --c3: #d97706;
+      --c4: #dc2626;
+      --c5: #9333ea;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --grid: #30363d;
+        --band: #161b22;
+        --c1: #58a6ff;
+        --c2: #3fb950;
+        --c3: #d29922;
+        --c4: #f85149;
+        --c5: #bc8cff;
+      }
+    }
+    .bg { fill: var(--bg); }
+    .title { fill: var(--fg); font-size: 16px; font-weight: 700; }
+    .panel-title { fill: var(--fg); font-size: 13px; font-weight: 600; }
+    .panel-sub { fill: var(--muted); font-size: 11.5px; }
+    .legend { fill: var(--fg); font-size: 12px; font-weight: 500; }
+    .tick { fill: var(--muted); font-size: 11.5px; }
+    .xlabel { fill: var(--muted); font-size: 11.5px; }
+    .xlabel-amars { fill: var(--fg); font-size: 11.5px; }
+    .xlabel-cur { fill: var(--fg); font-size: 11.5px; font-weight: 700; }
+    .band-label { fill: var(--muted); font-size: 11px; font-style: italic; }
+    .amars-band { fill: var(--band); }
+    .grid { stroke: var(--grid); stroke-width: 1; }
+    .line { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { stroke: var(--bg); stroke-width: 1.3; }
+    .dot-legend { stroke: none; }
+    .endlabel { font-size: 11.5px; font-weight: 700; }
+    .footnote { fill: var(--muted); font-size: 11px; }
+    .c1 { stroke: var(--c1); fill: var(--c1); }
+    .c2 { stroke: var(--c2); fill: var(--c2); }
+    .c3 { stroke: var(--c3); fill: var(--c3); }
+    .c4 { stroke: var(--c4); fill: var(--c4); }
+    .c5 { stroke: var(--c5); fill: var(--c5); }
+    path.c1, path.c2, path.c3, path.c4, path.c5 { fill: none; }
+    text.c1, text.c2, text.c3, text.c4, text.c5 { stroke: none; }
+  </style>
+
+  <rect x="0" y="0" width="880" height="520" rx="8" class="bg"/>
+  <text x="440" y="25" text-anchor="middle" class="title">aMARS Speed Progression Across Versions, per Hill</text>
+
+  <g>
+    <circle cx="225" cy="46" r="4.5" class="dot-legend c1"/><text x="234" y="50" class="legend">Standard</text> <circle cx="316.6" cy="46" r="4.5" class="dot-legend c2"/><text x="325.6" y="50" class="legend">Nano</text> <circle cx="379.40000000000003" cy="46" r="4.5" class="dot-legend c3"/><text x="388.40000000000003" y="50" class="legend">Tiny</text> <circle cx="442.20000000000005" cy="46" r="4.5" class="dot-legend c4"/><text x="451.20000000000005" y="50" class="legend">Eight processes</text> <circle cx="584.2" cy="46" r="4.5" class="dot-legend c5"/><text x="593.2" y="50" class="legend">P-space</text>
+  </g>
+
+  <g>
+    <text x="68" y="84" class="panel-title">x86-64 (Ryzen 9 5900X, hill-specialized)</text>
+    <text x="798" y="84" text-anchor="end" class="panel-sub">Speedup vs pMARS 0.9.6-dev (higher is faster)</text>
+    <rect x="351.9" y="104" width="452.1" height="152" rx="4" class="amars-band"/>
+    <text x="357.9" y="117" class="band-label">aMARS versions</text>
+    <line x1="68" x2="798" y1="256.0" y2="256.0" class="grid"/>
+    <text x="60" y="260.0" text-anchor="end" class="tick">1.0×</text>
+    <line x1="68" x2="798" y1="219.8" y2="219.8" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="223.8" text-anchor="end" class="tick">2.0×</text>
+    <line x1="68" x2="798" y1="183.6" y2="183.6" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="187.6" text-anchor="end" class="tick">3.0×</text>
+    <line x1="68" x2="798" y1="147.4" y2="147.4" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="151.4" text-anchor="end" class="tick">4.0×</text>
+    <line x1="68" x2="798" y1="111.2" y2="111.2" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="115.2" text-anchor="end" class="tick">5.0×</text>
+    <text x="68.0" y="275" text-anchor="middle" class="xlabel">pMARS</text>
+    <text x="149.1" y="275" text-anchor="middle" class="xlabel">exMARS'19</text>
+    <text x="230.2" y="275" text-anchor="middle" class="xlabel">exMARS</text>
+    <text x="311.3" y="275" text-anchor="middle" class="xlabel">fMARS</text>
+    <text x="392.4" y="275" text-anchor="middle" class="xlabel-amars">v1 asm</text>
+    <text x="473.6" y="275" text-anchor="middle" class="xlabel-amars">625e771</text>
+    <text x="554.7" y="275" text-anchor="middle" class="xlabel-amars">0e87052</text>
+    <text x="635.8" y="275" text-anchor="middle" class="xlabel-amars">1db4f52</text>
+    <text x="716.9" y="275" text-anchor="middle" class="xlabel-amars">bb33c0c</text>
+    <text x="798.0" y="275" text-anchor="middle" class="xlabel-cur">da41f5a</text>
+    <path d="M68.0,256.0 L149.1,231.5 L230.2,216.0 L311.3,211.6 L392.4,154.8 L473.6,148.5 L554.7,146.8 L635.8,141.7 L716.9,141.5 L798.0,140.9" class="line c1"/>
+    <circle cx="68.0" cy="256.0" r="2.8" class="dot c1"/>
+    <circle cx="149.1" cy="231.5" r="2.8" class="dot c1"/>
+    <circle cx="230.2" cy="216.0" r="2.8" class="dot c1"/>
+    <circle cx="311.3" cy="211.6" r="2.8" class="dot c1"/>
+    <circle cx="392.4" cy="154.8" r="2.8" class="dot c1"/>
+    <circle cx="473.6" cy="148.5" r="2.8" class="dot c1"/>
+    <circle cx="554.7" cy="146.8" r="2.8" class="dot c1"/>
+    <circle cx="635.8" cy="141.7" r="2.8" class="dot c1"/>
+    <circle cx="716.9" cy="141.5" r="2.8" class="dot c1"/>
+    <circle cx="798.0" cy="140.9" r="4.0" class="dot c1"/>
+    <path d="M68.0,256.0 L149.1,240.7 L230.2,202.3 L311.3,228.9 L392.4,175.8 L473.6,145.8 L554.7,142.4 L635.8,135.7 L716.9,136.3 L798.0,138.2" class="line c2"/>
+    <circle cx="68.0" cy="256.0" r="2.8" class="dot c2"/>
+    <circle cx="149.1" cy="240.7" r="2.8" class="dot c2"/>
+    <circle cx="230.2" cy="202.3" r="2.8" class="dot c2"/>
+    <circle cx="311.3" cy="228.9" r="2.8" class="dot c2"/>
+    <circle cx="392.4" cy="175.8" r="2.8" class="dot c2"/>
+    <circle cx="473.6" cy="145.8" r="2.8" class="dot c2"/>
+    <circle cx="554.7" cy="142.4" r="2.8" class="dot c2"/>
+    <circle cx="635.8" cy="135.7" r="2.8" class="dot c2"/>
+    <circle cx="716.9" cy="136.3" r="2.8" class="dot c2"/>
+    <circle cx="798.0" cy="138.2" r="4.0" class="dot c2"/>
+    <path d="M68.0,256.0 L149.1,230.1 L230.2,209.2 L311.3,207.9 L392.4,180.7 L473.6,144.9 L554.7,139.1 L635.8,136.9 L716.9,138.1 L798.0,137.2" class="line c3"/>
+    <circle cx="68.0" cy="256.0" r="2.8" class="dot c3"/>
+    <circle cx="149.1" cy="230.1" r="2.8" class="dot c3"/>
+    <circle cx="230.2" cy="209.2" r="2.8" class="dot c3"/>
+    <circle cx="311.3" cy="207.9" r="2.8" class="dot c3"/>
+    <circle cx="392.4" cy="180.7" r="2.8" class="dot c3"/>
+    <circle cx="473.6" cy="144.9" r="2.8" class="dot c3"/>
+    <circle cx="554.7" cy="139.1" r="2.8" class="dot c3"/>
+    <circle cx="635.8" cy="136.9" r="2.8" class="dot c3"/>
+    <circle cx="716.9" cy="138.1" r="2.8" class="dot c3"/>
+    <circle cx="798.0" cy="137.2" r="4.0" class="dot c3"/>
+    <path d="M68.0,256.0 L149.1,222.7 L230.2,208.3 L311.3,180.9 L392.4,153.2 L473.6,145.0 L554.7,144.4 L635.8,138.6 L716.9,115.8 L798.0,112.1" class="line c4"/>
+    <circle cx="68.0" cy="256.0" r="2.8" class="dot c4"/>
+    <circle cx="149.1" cy="222.7" r="2.8" class="dot c4"/>
+    <circle cx="230.2" cy="208.3" r="2.8" class="dot c4"/>
+    <circle cx="311.3" cy="180.9" r="2.8" class="dot c4"/>
+    <circle cx="392.4" cy="153.2" r="2.8" class="dot c4"/>
+    <circle cx="473.6" cy="145.0" r="2.8" class="dot c4"/>
+    <circle cx="554.7" cy="144.4" r="2.8" class="dot c4"/>
+    <circle cx="635.8" cy="138.6" r="2.8" class="dot c4"/>
+    <circle cx="716.9" cy="115.8" r="2.8" class="dot c4"/>
+    <circle cx="798.0" cy="112.1" r="4.0" class="dot c4"/>
+    <line x1="230.2" y1="209.3" x2="392.4" y2="166.9" class="line c5" stroke-dasharray="3,4" opacity="0.5"/>
+    <path d="M68.0,256.0 L149.1,225.9 L230.2,209.3 M392.4,166.9 L473.6,147.8 L554.7,144.5 L635.8,140.5 L716.9,140.8 L798.0,140.9" class="line c5"/>
+    <circle cx="68.0" cy="256.0" r="2.8" class="dot c5"/>
+    <circle cx="149.1" cy="225.9" r="2.8" class="dot c5"/>
+    <circle cx="230.2" cy="209.3" r="2.8" class="dot c5"/>
+    <circle cx="392.4" cy="166.9" r="2.8" class="dot c5"/>
+    <circle cx="473.6" cy="147.8" r="2.8" class="dot c5"/>
+    <circle cx="554.7" cy="144.5" r="2.8" class="dot c5"/>
+    <circle cx="635.8" cy="140.5" r="2.8" class="dot c5"/>
+    <circle cx="716.9" cy="140.8" r="2.8" class="dot c5"/>
+    <circle cx="798.0" cy="140.9" r="4.0" class="dot c5"/>
+    <text x="806.0" y="116.1" class="endlabel c4">4.98×</text>
+    <text x="806.0" y="141.2" class="endlabel c3">4.28×</text>
+    <text x="806.0" y="154.7" class="endlabel c2">4.25×</text>
+    <text x="806.0" y="168.2" class="endlabel c5">4.18×</text>
+    <text x="806.0" y="181.7" class="endlabel c1">4.18×</text>
+  </g>
+
+  <g>
+    <text x="68" y="320" class="panel-title">Apple Silicon (M1, runtime-sized)</text>
+    <text x="798" y="320" text-anchor="end" class="panel-sub">Speedup vs optimized exMARS (higher is faster)</text>
+    <rect x="341.8" y="340" width="462.2" height="118" rx="4" class="amars-band"/>
+    <text x="347.8" y="353" class="band-label">aMARS versions</text>
+    <line x1="68" x2="798" y1="439.8" y2="439.8" class="grid"/>
+    <text x="60" y="443.8" text-anchor="end" class="tick">1.0×</text>
+    <line x1="68" x2="798" y1="417.2" y2="417.2" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="421.2" text-anchor="end" class="tick">1.2×</text>
+    <line x1="68" x2="798" y1="394.5" y2="394.5" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="398.5" text-anchor="end" class="tick">1.5×</text>
+    <line x1="68" x2="798" y1="371.8" y2="371.8" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="375.8" text-anchor="end" class="tick">1.8×</text>
+    <line x1="68" x2="798" y1="349.1" y2="349.1" class="grid" stroke-dasharray="3,3"/>
+    <text x="60" y="353.1" text-anchor="end" class="tick">2.0×</text>
+    <text x="68.0" y="477" text-anchor="middle" class="xlabel">exMARS</text>
+    <text x="250.5" y="477" text-anchor="middle" class="xlabel">fMARS</text>
+    <text x="433.0" y="477" text-anchor="middle" class="xlabel-amars">ARM64 v1</text>
+    <text x="615.5" y="477" text-anchor="middle" class="xlabel-amars">625e771</text>
+    <text x="798.0" y="477" text-anchor="middle" class="xlabel-cur">current</text>
+    <path d="M68.0,439.8 L250.5,422.9 L433.0,416.7 L615.5,381.6 L798.0,365.6" class="line c1"/>
+    <circle cx="68.0" cy="439.8" r="2.8" class="dot c1"/>
+    <circle cx="250.5" cy="422.9" r="2.8" class="dot c1"/>
+    <circle cx="433.0" cy="416.7" r="2.8" class="dot c1"/>
+    <circle cx="615.5" cy="381.6" r="2.8" class="dot c1"/>
+    <circle cx="798.0" cy="365.6" r="4.0" class="dot c1"/>
+    <path d="M68.0,439.8 L250.5,449.8 L433.0,424.0 L615.5,401.9 L798.0,392.2" class="line c2"/>
+    <circle cx="68.0" cy="439.8" r="2.8" class="dot c2"/>
+    <circle cx="250.5" cy="449.8" r="2.8" class="dot c2"/>
+    <circle cx="433.0" cy="424.0" r="2.8" class="dot c2"/>
+    <circle cx="615.5" cy="401.9" r="2.8" class="dot c2"/>
+    <circle cx="798.0" cy="392.2" r="4.0" class="dot c2"/>
+    <path d="M68.0,439.8 L250.5,427.5 L433.0,419.9 L615.5,381.3 L798.0,364.5" class="line c3"/>
+    <circle cx="68.0" cy="439.8" r="2.8" class="dot c3"/>
+    <circle cx="250.5" cy="427.5" r="2.8" class="dot c3"/>
+    <circle cx="433.0" cy="419.9" r="2.8" class="dot c3"/>
+    <circle cx="615.5" cy="381.3" r="2.8" class="dot c3"/>
+    <circle cx="798.0" cy="364.5" r="4.0" class="dot c3"/>
+    <path d="M68.0,439.8 L250.5,426.5 L433.0,432.6 L615.5,390.8 L798.0,355.4" class="line c4"/>
+    <circle cx="68.0" cy="439.8" r="2.8" class="dot c4"/>
+    <circle cx="250.5" cy="426.5" r="2.8" class="dot c4"/>
+    <circle cx="433.0" cy="432.6" r="2.8" class="dot c4"/>
+    <circle cx="615.5" cy="390.8" r="2.8" class="dot c4"/>
+    <circle cx="798.0" cy="355.4" r="4.0" class="dot c4"/>
+    <line x1="68.0" y1="439.8" x2="433.0" y2="416.5" class="line c5" stroke-dasharray="3,4" opacity="0.5"/>
+    <path d="M68.0,439.8 M433.0,416.5 L615.5,372.2 L798.0,356.4" class="line c5"/>
+    <circle cx="68.0" cy="439.8" r="2.8" class="dot c5"/>
+    <circle cx="433.0" cy="416.5" r="2.8" class="dot c5"/>
+    <circle cx="615.5" cy="372.2" r="2.8" class="dot c5"/>
+    <circle cx="798.0" cy="356.4" r="4.0" class="dot c5"/>
+    <text x="806.0" y="359.4" class="endlabel c4">1.93×</text>
+    <text x="806.0" y="372.9" class="endlabel c5">1.92×</text>
+    <text x="806.0" y="386.4" class="endlabel c3">1.83×</text>
+    <text x="806.0" y="399.9" class="endlabel c1">1.82×</text>
+    <text x="806.0" y="413.4" class="endlabel c2">1.53×</text>
+  </g>
+
+  <text x="68" y="510" class="footnote">Sources: benchmarks/data/current.json, hills.json, original-exmars.json, apple-m1-wide.json. Dashed segments bridge fMARS (no P-space support).</text>
+</svg>
