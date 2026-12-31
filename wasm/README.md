@@ -41,11 +41,11 @@ Omit `--python-module` to let the upstream suite locate or build its Python bind
 
 Each 8-byte cell contains two 16-bit fields, the original instruction encoding, and a predecoded handler index. A Wasm `br_table` dispatches common forms directly. The remaining forms go through two addressing-mode switches and an opcode/modifier switch in the same Wasm function. All paths snapshot operands in Redcode evaluation order. `MOV.I` copies the handler with the encoding so self-modifying programs see changes on the next fetch.
 
-Each iteration executes one turn per warrior with separate dispatch sites. The queues share a ring of `2P + 1` entries for process limit P. Each warrior has its own head and tail pointers in Wasm locals. The head advances when fetching a process, and the tail advances when enqueuing one. The loader counts DAT cells and tracks whether DIV, MOD, or STP could invalidate early ties.
+Each iteration executes one turn per warrior with separate dispatch sites. Each warrior has a linear queue with its head and tail pointers in Wasm locals. The head advances when fetching a process, and the tail advances when enqueuing one. The loop returns to C after a chunk of cycles. C moves the queues back to the start of their buffers when needed and checks whether a tie is certain, because no DAT, DIV or MOD is left in core or both warriors have more processes than cycles left. STP disables early ties. In matches without P-space, C also reuses the result of a round when its placement and starting warrior repeat.
 
 The generator specializes the 128 most frequently executed forms in [freq.set](freq.set). Specialized `MOV.I` handlers capture the whole source cell with a single `i64.load` before applying postincrement and resolving B, then write it with `i64.store`.
 
-Melee rotates through a circular list of live warriors. Elimination removes a warrior and adjusts the remaining turn budget. With two survivors the generated duel loop resumes on the next even turn budget, preserving queue pointers, P-space identity, and death order. Solo uses its own queue, records every executed instruction, and marks per-cell reads, writes and addressing side effects. It runs until death or the requested cycle limit.
+Melee keeps all queues in one ring, counts DAT cells for its early ties, and rotates through a circular list of live warriors. Elimination removes a warrior and adjusts the remaining turn budget. With two survivors the generated duel loop resumes on the next even turn budget, preserving queue pointers, P-space identity, and death order. Solo uses its own queue, records every executed instruction, and marks per-cell reads, writes and addressing side effects. It runs until death or the requested cycle limit.
 
 ## Differential tests and timing
 
@@ -77,7 +77,7 @@ The page runs [the same benchmark](benchmark.mjs) in a dedicated Web Worker usin
 
 ### Scheduler and dispatch experiments
 
-The default 140,176-byte module reads the next warrior's queue head before executing the current turn. It fetches the instruction itself after the turn so core writes take effect immediately. Only splits and deaths require a process count update. This adds 64 bytes over the original scheduler built with the same toolchain. Duels and solo tracing keep their existing dispatch loops.
+The default module reads the next warrior's queue head before executing the current turn. It fetches the instruction itself after the turn so core writes take effect immediately. Only splits and deaths require a process count update.
 
 See [browser measurements and reproduction commands](EXPERIMENTS.md) for the comparison with the original scheduler, two tail-call implementations and the other experimental builds.
 

@@ -150,6 +150,126 @@ for (
   assert.deepEqual(results, [[0, 0, 0, 0, 3], [0, 0, 0, 0, 3], [0, 0, 0, 0, 3], [0, 0, 0, 0, 3]]);
   sim.dispose();
 }
+// Matches look up repeated placements. Rebuild each score from one-round matches, which never do.
+// B starts the odd rounds, so swap the warriors there and mirror the offset.
+{
+  const rng = (seed) => (seed || 1) * 16807 % 2147483647; // pMARS, exact in a double
+  const codes = [
+    "add.ab #7, 3\nmov.i 2, @2\njmp -2\ndat 0, 9", // bomber
+    "spl 0\nmov.i 2, <-1\njmp -1\ndat 0, -4", // core clear
+    "mov.i 0, 1", // imp
+    "spl 0\nadd.ab #3, 2\ndjn.b -1, <5", // replicating decrementer
+  ];
+  const sizes = [
+    { coreSize: 80, cycles: 800, processes: 80, maxLength: 5, minDistance: 5, rounds: 300 },
+    { coreSize: 200, cycles: 5000, processes: 8, maxLength: 5, minDistance: 10, rounds: 60 },
+  ];
+  const seen = new Set();
+  for (const { rounds, ...hill } of sizes) {
+    const sim = await createFighter(hill, { binary });
+    const ids = [];
+    for (const code of codes) {
+      ids.push(sim.load(await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", hill, { rounds })));
+    }
+    const offsets = hill.coreSize + 1 - 2 * hill.minDistance;
+    for (const [x, y] of ids.flatMap((x) => ids.map((y) => [x, y]))) {
+      const expected = { wins: 0, ties: 0, losses: 0 };
+      const byStarter = [{}, {}];
+      let seed = 1234 - hill.minDistance;
+      for (let i = 0; i < rounds; i++, seed = rng(seed)) {
+        const offset = seed % offsets;
+        const position = hill.minDistance + (i % 2 ? offsets - 1 - offset : offset);
+        const r = i % 2
+          ? sim.fight(y, x, { rounds: 1, position })
+          : sim.fight(x, y, { rounds: 1, position });
+        const result = r.ties ? "ties" : (r.wins === 1) === (i % 2 === 0) ? "wins" : "losses";
+        expected[result]++;
+        byStarter[i % 2][offset] = result;
+        if (byStarter[1 - i % 2][offset] && byStarter[1 - i % 2][offset] !== result) seen.add("starter");
+        seen.add(result);
+      }
+      assert.deepEqual(sim.fight(x, y, { rounds, position: 1234 }), expected);
+    }
+    sim.dispose();
+  }
+  // The sample must be able to expose a lookup that ignores the starting order.
+  assert.deepEqual([...seen].sort(), ["losses", "starter", "ties", "wins"]);
+}
+// P-space carries state between rounds, so repeated placements must not be looked up.
+{
+  const hill = { coreSize: 80, cycles: 800, processes: 80, maxLength: 8, minDistance: 8 };
+  const sim = await createFighter(hill, { binary });
+  const load = async (code) =>
+    sim.load(await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", hill, { rounds: 300 }));
+  // Counts rounds and dies in every third one.
+  const counter = await load(
+    "ldp.ab #1, 6\nadd.ab #1, 5\nmod.ab #3, 4\nstp.b 3, #1\njmz.b 2, 2\njmp 0\ndat 0, 0",
+  );
+  const loop = await load("jmp 0");
+  assert.deepEqual(sim.fight(counter, loop, { rounds: 300, position: 1234 }), {
+    wins: 0,
+    ties: 200,
+    losses: 100,
+  });
+  sim.dispose();
+}
+// Duels end early once a tie is certain. Compare with full rounds around the chunk
+// boundaries, at process limits, and with DAT, DIV or no killer in core. With 349 and
+// 448 cycles some warriors die just before the end, which exposes a premature tie.
+for (const cycles of [1, 2, 63, 64, 65, 255, 256, 257, 349, 448, 512, 513, 9000]) {
+  for (const processes of [1, 8, 300]) {
+    const hill = { coreSize: 200, cycles, processes, maxLength: 8, minDistance: 8 };
+    const sim = await createFighter(hill, { binary });
+    const ids = [];
+    for (
+      const code of [
+        "spl 0\njmp -1", // fills its queue
+        "spl 0\nmov.i 2, <-1\njmp -1\ndat 0, -4", // clears with DAT
+        "spl 0\nmov.i 2, <-1\njmp -1\njmp 0, -4", // removes every DAT
+        "spl 0\nmov.i 2, <-1\njmp -1\ndiv.ab #0, #1", // clears with a zero division
+        "spl 1\nspl 1\nspl 1\njmp >7", // loses its processes again
+      ]
+    ) ids.push(sim.load(await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", hill)));
+    for (const [x, y] of ids.flatMap((x) => ids.map((y) => [x, y]))) {
+      const [early, full] = [true, false].map((on) => {
+        sim.setEarlyExit(on);
+        return sim.fight(x, y, { rounds: 12, position: 77 });
+      });
+      assert.deepEqual(early, full, `early tie: ${cycles} cycles, ${processes} processes`);
+    }
+    sim.dispose();
+  }
+}
+// Melee may only tie early if every warrior outlives its remaining turns. After a split in
+// the last cycle, a warrior with one process can still execute its DAT. Compare with full rounds.
+for (let cycles = 1; cycles <= 24; cycles++) {
+  const hill = { coreSize: 200, cycles, processes: 8, maxLength: 8, minDistance: 8 };
+  const sim = await createFighter(hill, { binary });
+  const load = async (code) =>
+    sim.load(await assemble(";redcode-94\n;assert 1\n" + code + "\nend\n", hill));
+  const split = await load("spl 0\njmp -1");
+  const dead = await load("dat 0");
+  const late = await load("nop 0\nnop 0\nnop 0\ndat 0"); // dies in cycle 4
+  const pair = await load("spl 1\nnop 0\nnop 0\ndat 0"); // loses two processes in cycles 6 and 7
+  const many = await load("spl 1\nspl 1\nnop 0\ndat 0"); // loses four processes
+  for (
+    const ids of [
+      [dead, split, split],
+      [dead, split, split, split],
+      [late, split, split, split],
+      [split, pair, split, late],
+      [many, split, pair, split, split],
+    ]
+  ) {
+    const [early, full] = [true, false].map((on) => {
+      sim.setEarlyExit(on);
+      return sim.fightMany(ids, { rounds: 10, position: 77 }).results;
+    });
+    assert.deepEqual(early, full, `early melee tie: ${cycles} cycles, ${ids.length} warriors`);
+    if (ids[0] === dead) assert.equal(early[0][0], 10);
+  }
+  sim.dispose();
+}
 // Optional fixed build, e.g. test.mjs wasm/amars-c800-p8.wasm 800 8.
 if (argv[2]) {
   const core = Number(argv[3]), processes = Number(argv[4]);

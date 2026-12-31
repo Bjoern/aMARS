@@ -6,7 +6,7 @@ writes it, and :name tees it. Block labels become relative branch depths.
 from pathlib import Path
 
 PARAMS = {
-    "duel": "first second spaces plen dat early ring_end",
+    "duel": "stop first second spaces plen early",
     "melee": "w alive spaces plen deaths early dat state",
     "solo": "first w spaces plen flags trace",
 }
@@ -65,8 +65,8 @@ class Asm:
         self.static_core = not self.solo
         self.dispatch_index = "ip cload16_u/6" if self.static_core else "ip load16_u/6"
         self.marker = "cload16_u/4 512 lt_u" if self.static_core else "load16_u/4 512 lt_u"
-        self.params = ("size queue limit ticks" if self.static_core else "core size queue limit ticks").split() + PARAMS[mode].split()
-        self.locals = ([v for v in LOCALS if v != "end"] if self.static_core else LOCALS) + EXTRA[mode].split()
+        self.params = ("size limit ticks" if mode == "duel" else "size queue limit ticks" if self.static_core else "core size queue limit ticks").split() + PARAMS[mode].split()
+        self.locals = ([v for v in LOCALS if v != "end" and not (mode == "duel" and v == "qend")] if self.static_core else LOCALS) + EXTRA[mode].split()
         self.reg = {name: i for i, name in enumerate(self.params + self.locals)}
         self.i64_a = len(self.reg)
         self.i64_b = len(self.reg) + 1
@@ -276,7 +276,7 @@ class Asm:
                 self.jump("done")
             return
         if key == "mov.i":
-            if not self.solo:
+            if self.mode == "melee":
                 if packed and a_mode == "#":
                     self.expr(f"dat b {self.marker} sub =dat")
                 elif packed:
@@ -292,12 +292,12 @@ class Asm:
                 self.expr("b")
                 self.emit(f"local.get {self.i64_a}")
                 self.emit("i64.store wasm_core" if self.static_core else "i64.store 0")
-                if not self.solo:
+                if self.mode == "melee":
                     self.jump("last_dat", "dat eqz")
                 self.jump("done")
             else:
                 self.expr("b aa ab 16 shl or cstore/0 b a cload/4 cstore/4")
-                if not self.solo:
+                if self.mode == "melee":
                     self.jump("last_dat", "dat eqz")
             return
 
@@ -489,6 +489,9 @@ class Asm:
         return out
 
     def increment(self, cursor):
+        if self.mode == "duel":  # linear, compacted by sim_proper between chunks
+            self.expr(f"{cursor} 4 add ={cursor}")
+            return
         self.expr(f"queue {cursor} 4 add :tmp tmp qend eq select ={cursor}")
 
     def enqueue(self, value, cursor=None):
@@ -497,7 +500,7 @@ class Asm:
         self.increment(cursor)
 
     def load_pair(self):
-        self.expr("ring_end =qend first load/4 =head first load/0 =tail first load/8 =n")
+        self.expr("first load/4 =head first load/0 =tail first load/8 =n")
         self.expr("second load/4 =head2 second load/0 =tail2 second load/8 =other")
         self.expr("head load/0 =next_ip")
 
@@ -518,8 +521,12 @@ class Asm:
             else:
                 self.q_head, self.q_tail, self.q_n, self.q_other = "head2", "tail2", "other", "n"
             self.turn(handlers)
-        self.jump("turn", "ticks 1 sub :ticks")
+        # Leave after a chunk of cycles, with ticks == stop. The caller compacts the queues,
+        # looks for a proven tie, and calls again. An outer loop here slows down V8.
+        self.jump("turn", "ticks 1 sub :ticks stop ne")
         self.end("loop")
+        self.save_pair()
+        self.expr("2 return")
         self.end()  # tied
         self.save_pair()
         self.expr("-1 return")
@@ -584,9 +591,11 @@ class Asm:
     def melee_survival(self):
         self.expr("w n store/8")
         self.jump("advance", "early eqz n alive mul ticks le_u or")
+        # ticks counts the current turn. The others share the ticks - 1 turns after it, so none
+        # gets more than ceil((ticks - 1) / alive). Each needs more processes than that.
         self.expr("w load/12 =candidate")
         self.begin("scan", "loop")
-        self.jump("advance", "candidate load/8 alive mul ticks le_u")
+        self.jump("advance", "candidate load/8 1 sub alive mul 1 add ticks lt_u")
         self.jump("scan", "candidate load/12 :candidate w ne")
         self.end("loop")
         self.save_queue()

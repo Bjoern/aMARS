@@ -138,6 +138,9 @@ void sim_free_bufs(void* m)
     free(mars->pspaces);
     free(mars->pspacesOrigin);
     free(mars->queueMem);
+#ifdef AMARS_WASM
+    free(mars->duelMem);
+#endif
     free(mars->results);
     free(mars->startPositions);
     free(mars->warriors);
@@ -212,6 +215,22 @@ int sim_alloc_bufs(mars_t* mars) {
         mars->queueSlots *= duel_queue_copies(mars->processes, mars->coresize);
 #endif
     mars->queueMem = (insn_t**)malloc(sizeof(insn_t*) * mars->queueSlots);
+#ifdef AMARS_WASM
+    if (mars->nWarriors >= 2) {
+        /* A warrior adds at most two entries per cycle. Room for two chunks of
+           cycles beyond a full queue means compacting at most every other
+           chunk. Short chunks keep the queues of short rounds in L1 cache. */
+#ifdef WASM_CHECK
+        mars->duelChunk = 7;    /* compact often in the state checks */
+#else
+        u32_t chunk = (u32_t)mars->cycles / 16;
+        mars->duelChunk = chunk < 256 ? 256 : chunk > 4096 ? 4096 : chunk;
+#endif
+        mars->duelSlots = mars->processes + 4*mars->duelChunk + 2;
+        mars->duelMem = (insn_t**)malloc(sizeof(insn_t*) * 2 * mars->duelSlots);
+        if (!mars->duelMem) return 0;
+    }
+#endif
     mars->warTab = (w_t*)malloc(sizeof(w_t)*mars->nWarriors);
     mars->pspaces = (pspace_t**)malloc(sizeof(pspace_t*)*mars->nWarriors);
     if ((mars->pspacesOrigin = (pspace_t**)malloc(sizeof(pspace_t*)*mars->nWarriors))) {

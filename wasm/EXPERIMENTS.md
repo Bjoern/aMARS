@@ -155,3 +155,88 @@ Fixed-hill builds (`--core 8000 --processes 8000` and `--core 80 --processes 80`
 ### Open ideas
 
 * **Batched hill-scoring export** (`amars_fight_many_pairs` or similar): For RL / evolutionary loops running hundreds of short Nano duels per candidate, looping over opponents inside Wasm avoids per-match JS↔Wasm call and result-object overhead.
+
+## Linear duel queues, chunked tie checks, and repeated placements (2026-12-31)
+
+`Baseline` is the 169,418-byte build above. The new default is 167,478 bytes. Only duels change, including the last two survivors of a melee. The melee and solo loops are the same, apart from the tie fix below.
+
+### Retained changes
+
+1. **Linear queues** (`wasm/duel.py`, `wasm/wasm_bridge.h`, `vendor/exmars/sim.c`): Each duelist has its own buffer, so the hot loop appends without a wrap test. `wasm_duel` returns to C after each chunk of cycles (1/16 of the round, 256 to 4,096), and C moves the queues back to the start of their buffers when space runs low. A warrior adds at most two entries per cycle, so no bounds check is needed. `queue`, `qend` and `dat` no longer occupy locals.
+2. **No DAT count in duels**: `MOV.I` no longer reads the overwritten opcode. Between chunks, `wasm_killer` looks for a DAT, DIV or MOD in core and remembers where it found one, so most checks read one cell. Unlike the counter, this also proves ties when DIV or MOD was loaded but has since been overwritten.
+3. **Tie check at the process limit**: The loop compares process counts with the remaining cycles only after a successful `SPL`, which a warrior with a full queue never reaches. C now repeats the check between chunks and ends a chunk early when the check could pass.
+4. **Repeated placements** (`vendor/exmars/match.c`): Without `LDP` or `STP`, a duel round depends only on the offset and the starting warrior. `mars_match` keeps each result for the rest of the match and reuses it. There are 142 distinct rounds on Nano, 1,522 on Tiny and 15,602 on Standard. The table is used from 16 rounds, and only if there are at least 1/8 as many rounds as offsets. Exact matches never repeat a round.
+5. **Separate duel function** (`build.py`): Clang runs `wasm-opt` after linking. It inlined `wasm_duel`, `wasm_melee` and `sim_proper` into one 73 KB function. Exporting `wasm_duel` prevents that for the duel loop. See the note on code placement below.
+
+### Results
+
+Deno 2.9.10, alternating engines match by match. The control is a second copy of the baseline. Values are median speedups over the baseline with the range over passes.
+
+| Workload | Control | New |
+|---|---:|---:|
+| Standard, 100 rounds | 1.015 (0.97–1.06) | **1.126** (1.09–1.15) |
+| LP (8 processes), 100 rounds | 0.982 (0.96–1.02) | **1.080** (1.07–1.08) |
+| Tiny, 8 rounds | 1.011 (0.99–1.03) | **1.096** (1.08–1.12) |
+| Tiny, 400 rounds | 0.999 (0.99–1.01) | **1.248** (1.22–1.25) |
+| Tiny, 1,000 rounds | 1.016 (1.00–1.02) | **1.422** (1.41–1.47) |
+| Tiny, 2,000 rounds | 0.991 (0.95–1.00) | **2.000** (1.90–2.02) |
+| Nano, 100 rounds | 1.007 (0.99–1.04) | **1.431** (1.39–1.46) |
+| Nano, exact | 1.010 (0.99–1.04) | 1.035 (1.01–1.06) |
+
+Four more Standard runs, two of them with `--no-liftoff`, gave 1.17–1.20×.
+
+Browsers, `wasm/serve.mjs path/to/94nop <browser> --all --compare=baseline,control`, medians of six passes in milliseconds. All results matched exMARS.
+
+| Browser | Workload | exMARS | Baseline | Control | New | vs baseline | vs control |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Chrome 159 | Duel | 1,799.5 | 1,218.2 | 1,198.5 | **1,039.3** | **1.172×** | **1.153×** |
+| Chrome 159 | Melee 4p | 870.8 | 642.1 | 607.2 | 590.0 | 1.088× | 1.029× |
+| Chrome 159 | Solo | 714.7 | 394.6 | 401.6 | 398.5 | 0.990× | 1.008× |
+| Firefox 162 | Duel | 1,811.5 | 894.0 | 878.0 | 861.0 | 1.038× | 1.020× |
+| Firefox 162 | Melee 4p | 760.0 | 581.0 | 584.0 | 573.0 | 1.014× | 1.019× |
+| Firefox 162 | Solo | 623.0 | 372.0 | 369.0 | 373.0 | 0.997× | 0.989× |
+
+The Firefox gain is small and close to the noise. Melee and solo show no clear change.
+
+### Code placement
+
+Two prototypes that did the same work differed by 8% on Standard, reproducibly. Moving the buffers did not matter: eight builds that shifted them by one to eight pages all ran at 1.04–1.05×. The order in which V8 compiled the functions did. One unchanged binary went from 1.01–1.06× to 1.12–1.16× with `--no-liftoff`, while two others fell from 1.08–1.13× to 1.01–1.02×. Firefox showed a similar spread of about 4% either way. Compare several variants and compile orders before trusting a difference of a few percent.
+
+With the duel loop in its own function, V8 stayed at 1.12–1.20× in every run and both compile orders. Chrome and Firefox ran the merged and separate forms equally fast.
+
+### Smaller steps and discarded experiments
+
+The first three rows were measured on prototypes with the merged function, so placement may account for part of each step.
+
+| Experiment | Standard duel vs baseline | Notes |
+|---|---|---|
+| Linear queues only | 1.02–1.05× | |
+| + no DAT count | 1.04–1.09× | An earlier trial that scanned from an outer loop inside the Wasm function was slower (0.967×). Returning to C keeps the function a single loop. |
+| + tie check at the process limit | 1.11–1.14× | |
+| Page-aligned queue buffers | same as `malloc` | An early measurement suggested a large gain. That was code placement. |
+| Exporting all three loops | 1.15×, duel only 1.17–1.18× | Solo measured 0.94× in Deno, within its noise. |
+| Building with `--no-wasm-opt` | 0.96–0.99× | 189 KB. The LLVM assembly relies on `wasm-opt` for local coalescing. |
+
+A new worker reaches full speed in 45–94 ms, so caching compiled code between workers would gain little.
+
+### Checks
+
+State checks passed at `8000/8000`, `800/8` and `80/80`. The check build uses chunks of 7 cycles so that nearly every round moves its queues. Scores matched exMARS in 5,795 matches from seven collections, including P-space and a 55,440-cell hill, and in 382,850 random duels. New tests in `wasm/test.mjs` rebuild long matches from single rounds, check that P-space disables the lookup, and compare early ties with full rounds. They catch a lookup that ignores the starter or P-space, a missing DAT or DIV check, a premature tie, and missing compaction.
+
+### Fix: melee ties in the last cycle
+
+The random tests also found wrong melee scores in the baseline. About 1 in 4,700 matches disagreed with exMARS, all on short hills (the longest had 287 cycles). After an `SPL`, melee declared a tie if `processes * alive > ticks` for every warrior, where `ticks` includes the current turn. In the last cycle that also held for a warrior with one process that had yet to move and could still die.
+
+The other warriors share the `ticks - 1` turns after the current one, so none gets more than `ceil((ticks - 1) / alive)`. The scan now requires more processes than that from each: `(processes - 1) * alive + 1 >= ticks`. The effect needed an `SPL` in the last cycle, so wrong scores should have been very rare on 80,000-cycle hills. Native aMARS only ends duels early and was not affected.
+
+In 1,369,500 random melees with 3 or 4 warriors, mostly on short hills, the previous build got 12,175 wrong and the fixed build none. `wasm/test.mjs` compares early and full melees for 1 to 24 cycles. In Deno, Standard, Tiny and Nano melee ran at 0.99–1.02× of the previous build over 24 passes, within the control's noise. The module is now 167,484 bytes. The timings above predate this fix.
+
+### Reproducing old variants
+
+`wasm/experiments.py` no longer builds every variant. Tail, lean, pipeline, prefetch, compact and address have failed since the 2026-12-29 rewrite, and mask failed its state check. The mask variants no longer generate, because duels have no ring to mask. Check out `5f04fed` to repeat those trials.
+
+### Open ideas
+
+* **Prove ties sooner**: On Standard, 39% of cycles go to rounds with a winner, 18% to rounds that reach the cycle limit, and 43% to rounds that end in an early tie.
+* **Keep placement results across matches**: An evolver that scores the same pair again could reuse them.
+* **Fixed-hill builds** for the main hills. The measurements above gave 5–10% for duels.

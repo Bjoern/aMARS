@@ -140,6 +140,9 @@ def build_wasm(work, reference, check=None, hill=None, experiment=None, padded=F
         else:
             generate_duel(work, hill)
         extra = ["-DAMARS_SHARED_CORE", "-DAMARS_WASM", "-Iwasm", "-I", work, work/"duel.s"]
+        # Clang runs wasm-opt, which would inline the duel loop into its only caller.
+        # V8 runs the separate function faster. See wasm/EXPERIMENTS.md.
+        exports.append("wasm_duel")
         if experiment:
             extra.extend(experiment.flags)
         if hill:

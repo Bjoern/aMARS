@@ -9,6 +9,7 @@
 #include "sim.h"
 #include "pspace.h"
 #include "match.h"
+#include "insn.h"
 
 #define min(x,y) ((x)<(y) ? (x) : (y))
 
@@ -320,10 +321,22 @@ int mars_match(mars_t *mars)
         }
     }
 #endif
+#ifdef AMARS_WASM
+    /* Without P-space a duel round depends only on the offset and who starts.
+       Remember each result (1 + 3*first + second, zero if unknown) and reuse
+       it on a repeat. Skip the table when few rounds could repeat. */
+    unsigned char *memo = NULL;
+    u32_t offsets = mars->coresize + 1 - 2 * mars->minsep;
+    if (mars->nWarriors == 2 && !permbuf && mars->rounds >= 16 && offsets / 8 <= mars->rounds &&
+        !(match_ops & (1u << EX_LDP | 1u << EX_STP)))
+        memo = (unsigned char *)calloc(offsets, 2);
+#endif
     for (i = 0; i < mars->rounds; ++i) {
         unsigned int starter = i;
         int nalive;
+#ifndef AMARS_WASM
         sim_clear_core(mars);
+#endif
         if (permbuf) {
             /* pMARS sim.c: draw a (position, starter) pair without replacement.
              * TODO (cleanup, no behaviour change): move this draw into a
@@ -343,6 +356,13 @@ int mars_match(mars_t *mars)
             seed = compute_positions(seed, mars);
         }
 #ifdef AMARS_WASM
+        unsigned char *seen = memo ? memo + 2 * (mars->positions[1] - mars->minsep) + starter % 2 : NULL;
+        if (seen && *seen) {
+            mars->results[(*seen - 1) / 3]++;
+            mars->results[3 + (*seen - 1) % 3]++;
+            continue;
+        }
+        sim_clear_core(mars);
         /* sanity_error guarantees non-overlapping placements on freshly cleared core. */
         for (unsigned w = 0; w < mars->nWarriors; ++w)
             sim_load_prepared_warrior(mars, mars->positions[w], mars->warriors[w].code, mars->warriors[w].len);
@@ -360,12 +380,21 @@ int mars_match(mars_t *mars)
 #endif
         if (nalive < 0) {
             free(permbuf);
+#ifdef AMARS_WASM
+            free(memo);
+#endif
             mars->seed = seed;
             if (!mars->errmsg[0]) strcpy(mars->errmsg, "simulator error\n");
             return MATCH_E_SIM;
         }
         accumulate_results(mars);
+#ifdef AMARS_WASM
+        if (seen) *seen = (unsigned char)(1 + 3 * pspace_get(mars->pspaces[0], 0) + pspace_get(mars->pspaces[1], 0));
+#endif
     }
+#ifdef AMARS_WASM
+    free(memo);
+#endif
     mars->seed = seed;
     free(permbuf);
     return MATCH_OK;

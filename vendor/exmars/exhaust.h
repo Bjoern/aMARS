@@ -245,6 +245,11 @@ typedef struct mars_st {
     u32_t wasmDat, wasmOps;
 #endif
     insn_t** queueMem;
+#ifdef AMARS_WASM
+    /* One linear queue of duelSlots entries per duelist (wasm_bridge.h). */
+    insn_t** duelMem;
+    u32_t duelSlots, duelChunk;
+#endif
     u32_t pspaceSize;    /* # p-space slots per warrior. */
     pspace_t** pspaces;         /* p-spaces of each warrior. */
     pspace_t** pspacesOrigin;
